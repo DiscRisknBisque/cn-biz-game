@@ -1143,6 +1143,34 @@
     ],
 
     /* --- 8x8 UI icons --------------------------------------------------- */
+    icoCup: [
+      '..KKKKKKKK..',
+      'KKKyyyyYYKKK',
+      'KYKYyYYYOKYK',
+      'KYKYyYYYOKYK',
+      '.KKKYYYOKKK.',
+      '...KYYYOK...',
+      '....KYOK....',
+      '.....KK.....',
+      '....KYYK....',
+      '...KKKKKK...',
+      '..KttttTTK..',
+      '..KKKKKKKK..'
+    ],
+    icoGear: [
+      '....KKKK....',
+      '.KK.KSSK.KK.',
+      '.KSKKSSKKSK.',
+      '..KSSSSSSK..',
+      'KKKSSKKSSKKK',
+      'KSSSKWWKSSSK',
+      'KnSSKWWKSSnK',
+      'KKKSnKKSnKKK',
+      '..KnnSSnnK..',
+      '.KnKKnnKKnK.',
+      '.KK.KnnK.KK.',
+      '....KKKK....'
+    ],
     icoCash: [
       '..KKKK..',
       '.KYYYYK.',

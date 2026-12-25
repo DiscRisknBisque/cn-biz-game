@@ -337,9 +337,7 @@ h1, h2, h3 { font-weight: 800; line-height: 1.3; }
   border-radius: 50%;
 }
 
-/* --- login ---------------------------------------------------------------- */
-
-.login-panel { padding: 10px; }
+/* --- Profile settings ----------------------------------------------------- */
 
 .field {
   display: block;
@@ -359,7 +357,7 @@ h1, h2, h3 { font-weight: 800; line-height: 1.3; }
 .field:focus { outline: 3px dashed var(--blue); outline-offset: 4px; }
 
 .welcome { margin: 4px 0 8px; color: var(--ink-soft); }
-.login-hint { margin: 2px var(--px) 12px; color: var(--ink-soft); opacity: 0.85; }
+
 
 /* --- stat bars ------------------------------------------------------------ */
 

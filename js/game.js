@@ -42,12 +42,12 @@
       /* The game is Chinese-first by design; the toggle is one tap away. */
       lang: 'zh',
       sound: true,
-      player: null,         // { name } once the local login page is passed
+      player: null,         // Optional local display name
       hero: 'hero1',
       started: false,
       ackRisk: false,       // has the risk notice been read at least once
       campaign: null,       // null until a route is picked
-      studio: { mode:'free', briefed:false, free:null, daily:null, history:[] },
+      studio: { mode:'free', free:null, daily:null, history:[] },
       runs: {},             // campaign id -> run
       levels: freshLevels(), // single-round levels: unlocks and outcomes
       dex: {},              // dex id -> 'seen' | 'caught'
@@ -70,9 +70,8 @@
     resultCard: null        // { campId, grade } when re-reading a result from the dex
   };
 
-  /* The nickname typed on the login page, kept out of `state` so a language or
-     sound toggle mid-type (which rebuilds the screen) never loses the draft. */
-  var loginDraft = '';
+  // Keep unsaved changes when toggling language or previewing a portrait.
+  var profileDraft = null;
 
   function save() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* private mode */ }
@@ -315,7 +314,7 @@
      wrong-answer sting can land clean. The risk notice is deliberately
      absent: it is reachable from the topbar at any point, so it keeps
      whatever was already playing. */
-  var FRONT_SCREENS = { login: 1, title: 1, hero: 1, about: 1 };
+  var FRONT_SCREENS = { title: 1, settings: 1, about: 1, briefing: 1 };
   function updateMusic() {
     if (view.screen === 'risk') return;
     Sound.music(FRONT_SCREENS[view.screen] ? 'title' : null);
@@ -640,61 +639,39 @@
      meant for it, so the first tap gets swallowed. */
   /* ----------------------------------------------------------------- screens */
 
-  /* The three founder avatars, as a row of tappable tiles. Shared by the login
-     page (create your founder) and the change-avatar screen. */
-  function heroPicker() {
-    return h('div', { class: 'heroes' }, ['hero1', 'hero2', 'hero3'].map(function (id) {
-      return h('button', {
-        class: 'hero' + (state.hero === id ? ' sel' : ''),
-        'aria-label': lv('Founder avatar ', '创业者头像 ') + id.slice(-1),
-        'aria-pressed': state.hero === id,
-        onclick: function () { state.hero = id; Sound.play('blip'); render(); }
-      }, [sprite(id, 5)]);
-    }));
-  }
-
-  /* A local, password-free login that doubles as founder creation: pick an
-     avatar and a nickname, both stored in the save file on this device. Shown
-     on first launch and whenever the player logs out; there is no server and no
-     account — it is who the game greets, and the face it shows you as. */
-  function screenLogin() {
-    function submit() {
-      var name = (loginDraft || '').trim();
-      if (!name) { Sound.play('bad'); toast(ui('loginEmpty')); return; }
-      state.player = { name: name };
-      /* Profiles are shared between classic and studio modes. */
-      state.started = true;
-      loginDraft = name;
-      Sound.play('select');
-      save();
+  function screenSettings() {
+    if (!profileDraft) profileDraft = {name: state.player ? state.player.name : '', hero: state.hero};
+    function finish(apply) {
+      if (apply) {
+        var name = profileDraft.name.trim();
+        state.player = name ? {name:name} : null;
+        state.hero = profileDraft.hero;
+      }
+      profileDraft = null;
       go('title');
     }
-
     return [
-      h('div', { class: 'logo', 'data-lang': state.lang }, [
-        h('span', { class: 'l1', text: ui('loginTitle') }),
-        h('span', { class: 'tag', text: ui('loginLead') })
+      h('h2', {class:'v-head',text:lv('Settings','设置')}),
+      h('div', {class:'panel v-settings'}, [
+        h('label', {class:'v-caption',for:'nickname',text:lv('Nickname (optional)','昵称（选填）')}),
+        h('input', {class:'field',id:'nickname',maxlength:'16',autocomplete:'off',
+          value:profileDraft.name, placeholder:lv('The Founder','无名老板'),
+          oninput:function(e){profileDraft.name=e.target.value;},
+          onkeydown:function(e){if(e.key==='Enter' && !e.isComposing){e.preventDefault();finish(true);}}
+        }),
+        h('div',{class:'v-caption',text:lv('Portrait','头像')}),
+        h('div',{class:'heroes'},['hero1','hero2','hero3'].map(function(id){
+          var chosen=profileDraft.hero===id;
+          return h('button',{class:'hero'+(chosen?' sel':''),'aria-pressed':chosen,
+            'aria-label':lv('Avatar ','头像 ')+id.slice(-1),
+            onclick:function(){profileDraft.hero=id;render();}
+          },[sprite(id,4)]);
+        })),
+        h('p',{class:'small',text:lv('Your nickname appears in reports you copy. Progress is saved in this browser.','复制战报时会带上昵称。游戏进度仅保存在本机浏览器。')})
       ]),
-      h('div', { class: 'panel double center' }, [
-        h('div', { class: 'eyebrow', text: ui('chooseHero') }),
-        h('div', { class: 'gap' }),
-        heroPicker(),
-        h('p', { class: 'small', style: 'margin-top:10px', text: ui('heroHint') })
-      ]),
-      h('div', { class: 'panel double login-panel' }, [
-        h('input', {
-          class: 'field', type: 'text', maxlength: '16', autocomplete: 'off',
-          placeholder: ui('loginPlaceholder'), 'aria-label': ui('loginPlaceholder'),
-          value: loginDraft,
-          oninput: function (e) { loginDraft = e.target.value; },
-          onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } }
-        })
-      ]),
-      h('button', {
-        class: 'btn primary center', onclick: submit
-      }, [h('strong', { text: ui('loginBtn') })]),
-      h('p', { class: 'small center login-hint', text: ui('loginHint') }),
-      h('button', { class:'btn center', text:ui('back'), onclick:function () { go('title'); } })
+      h('button',{class:'btn center primary',text:lv('Save profile','保存昵称和头像'),onclick:function(){finish(true);}}),
+      h('button',{class:'btn center',text:ui('about'),onclick:function(){go('about');}}),
+      h('button',{class:'btn center v-plain',text:lv('Home','回首页'),onclick:function(){finish(false);}})
     ];
   }
 
@@ -706,22 +683,17 @@
 
   function studioUI() {
     return global.StudioUI({ state:state, h:h, sprite:sprite, T:T, lv:lv, go:go, toast:toast,
-      dexEntry:dexEntry, checkSecret:checkSecret, gate:gate });
+      dexEntry:dexEntry, checkSecret:checkSecret });
   }
 
-  function screenTitle() {
-    var r = state.campaign ? runOf(state.campaign) : null;
-    var resume = state.started && r && (!r.finished || checkpointOf(r, cur()));
-    var quiz = h('button', {
-      class:'btn center', onclick:function () {
-        state.started = true;
-        gate(function () {
-          if (!resume) go('routes');
-          else if (!resumeChapter()) go('map');
-        });
-      }
-    }, [h('strong', {text:resume ? ui('continueGame') : lv('Practice cases', '案例练习')})]);
-    return studioUI().title(quiz, resume);
+  function screenTitle() { return studioUI().title(); }
+
+  function continuePractice() {
+    var r=state.campaign && runOf(state.campaign);
+    if (!r || (r.finished && !checkpointOf(r,cur()))) return null;
+    return h('button', {class:'btn center v-continue-practice',text:lv('Resume practice','继续练习'),
+      onclick:function(){if(!resumeChapter()) go('map');}
+    });
   }
 
   /* Shown once before the first game, and reachable any time from the topbar
@@ -781,55 +753,14 @@
           h('span', { class: 'stat-num', text: T(C.AS_OF) })
         ])
       ]),
-      h('button', {
-        class: 'btn center', onclick: function () { go('risk'); }
-      }, [h('strong', { text: '⚠ ' + ui('riskBtn') })]),
-      h('button', {
-        class: 'btn center', onclick: function () { Sound.play('blip'); go('hero'); }
-      }, [h('strong', { text: ui('changeAvatar') })]),
-      h('button', {
-        class: 'btn center', onclick: function () {
-          state.player = null;
-          loginDraft = '';
-          Sound.play('back');
-          save();
-          go('login');
-        }
-      }, [h('strong', { text: ui('logout') })]),
-      h('button', {
-        class: 'btn center', onclick: function () {
-          if (confirm(ui('resetAsk'))) {
-            try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
-            state = Object.assign(freshState(), { lang: state.lang, sound: state.sound });
-            Sound.play('back');
-            go('title');
-          }
-        }
-      }, [h('strong', { text: ui('reset') })]),
-      h('button', {
-        class: 'btn center', onclick: function () { Sound.play('back'); go('title'); }
-      }, [h('strong', { text: ui('back') })])
-    ];
-  }
-
-  /* Change-avatar screen, reached from About. Founder creation itself now lives
-     on the login page, so this only swaps the face and returns to the title. */
-  function screenHero() {
-    return [
-      h('div', { class: 'panel double center' }, [
-        h('div', { class: 'eyebrow', text: ui('chooseHero') }),
-        h('div', { class: 'gap' }),
-        heroPicker(),
-        h('p', { class: 'small', style: 'margin-top:10px', text: ui('heroHint') })
-      ]),
-      h('button', {
-        class: 'btn primary center', onclick: function () {
-          Sound.play('select'); save(); go('title');
-        }
-      }, [h('strong', { text: ui('confirm') })]),
-      h('button', {
-        class: 'btn center', onclick: function () { Sound.play('back'); go('title'); }
-      }, [h('strong', { text: ui('back') })])
+      h('button',{class:'btn center',text:lv('Back to settings','返回设置'),onclick:function(){go('settings');}}),
+      h('button',{class:'btn center v-plain',text:ui('reset'),onclick:function(){
+        if (!confirm(ui('resetAsk'))) return;
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* private mode */ }
+        state = Object.assign(freshState(),{lang:state.lang,sound:state.sound});
+        profileDraft=null;
+        go('title');
+      }})
     ];
   }
 
@@ -903,11 +834,12 @@
       h('div', { class: 'panel double' }, [
         h('div', { class: 'eyebrow', text: ui('chooseRoute') }),
         h('div', { class: 'h-sub', text: ui('routeHint') })
-      ])
+      ]),
+      continuePractice()
     ].concat(cards, packCard ? [packCard] : [], [
       h('div', { class: 'gap' }),
       h('button', {
-        class: 'btn center', onclick: function () { Sound.play('back'); go('title'); }
+        class: 'btn center', onclick: function () { Sound.play('back'); go('dex'); }
       }, [h('strong', { text: ui('back') })])
     ]);
   }
@@ -1010,11 +942,8 @@
         class: 'btn center', onclick: function () { Sound.play('blip'); go('dex'); }
       }, [h('strong', { text: ui('dex') })]),
       h('button', {
-        class: 'btn center', onclick: function () { Sound.play('blip'); go('routes'); }
-      }, [h('strong', { text: ui('switchRoute') })]),
-      h('button', {
         class: 'btn center', onclick: function () { Sound.play('back'); go('title'); }
-      }, [h('strong', { text: ui('back') })])
+      }, [h('strong', { text: lv('Home','回首页') })])
     ];
   }
 
@@ -1999,6 +1928,9 @@
         h('div', { class: 'bar' }, [fill]),
         h('div', { class: 'small', style: 'margin-top:7px', text: '✦ ' + ui('dexShiny') + ' ' + shinies + ' / ' + DEX.length })
       ]),
+      h('button',{class:'btn center v-practice',text:lv('Practice room · Cases & hearings','加练室 · 案例与庭审'),
+        onclick:function(){state.started=true;gate(function(){go('routes');});}}),
+      h('button',{class:'btn center v-plain',text:ui('back'),onclick:function(){go(view.dexBack||'records');}}),
       h('div', { class: 'tabs' }, [
         tab('all', ui('dexAll')),
         tab('missing', ui('dexMissing')),
@@ -2010,8 +1942,8 @@
     ].concat(sections, endingCardBlock(filter), achievementBlock(filter), [
       h('div', { class: 'gap' }),
       h('button', {
-        class: 'btn center', onclick: function () { Sound.play('back'); go(state.campaign ? 'map' : 'title'); }
-      }, [h('strong', { text: ui('back') })])
+        class: 'btn center', onclick: function () { Sound.play('back'); go('title'); }
+      }, [h('strong', { text: lv('Home','回首页') })])
     ]);
   }
 
@@ -2398,6 +2330,8 @@
   }
 
   function go(screen) {
+    if (screen==='dex' && (view.screen==='records'||view.screen==='map')) view.dexBack=view.screen;
+    if (screen==='dex' && view.screen==='result' && !view.resultCard) view.dexBack='records';
     if (screen === 'risk' && view.screen !== 'risk') view.riskBack = view.screen;
     if (screen === 'map' && checkpointScreen(run().checkpoint) === 'capture') run().checkpoint = null;
     view.screen = screen;
@@ -2408,14 +2342,13 @@
   /* ---------------------------------------------------------------- renderer */
 
   var RENDERERS = {
-    login: screenLogin,
+    settings: screenSettings,
     title: screenTitle,
     briefing: function () { return studioUI().briefing(); },
     studio: function () { return studioUI().studio(); },
     records: function () { return studioUI().records(); },
     review: function () { return studioUI().review(); },
     about: screenAbout,
-    hero: screenHero,
     routes: screenRoutes,
     risk: screenRisk,
     map: screenMap,
@@ -2454,9 +2387,9 @@
       app.appendChild(screenForeignOpen());
       return;
     }
-    app.appendChild(topbar());
+    if(view.screen!=='title') app.appendChild(topbar());
 
-    var root = h('div', { class: 'screen active' });
+    var root = h('div', { class: 'screen active screen-'+view.screen });
     var parts = (RENDERERS[view.screen] || screenTitle)();
     parts.forEach(function (p) { if (p) root.appendChild(p); });
     app.appendChild(root);
@@ -2479,7 +2412,7 @@
   function init() {
     load();
     Sound.setEnabled(state.sound);
-    // The founder profile is optional. Both modes are available immediately.
+    // Start or resume straight from the title.
     render();
   }
 
