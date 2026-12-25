@@ -74,3 +74,24 @@ html[lang=en] .v-name { font-size: clamp(22px,6.5vw,28px); letter-spacing: -.04e
 .v-review { padding:14px 0; border-top:2px dotted var(--ink-soft); }
 @media(prefers-color-scheme:dark) { .v-name { text-shadow:3px 3px #84431f; } .v-amount { color:#80dea6; } }
 @media(max-width:360px) { .v-metrics b { font-size:11px; } .v-line,.v-line strong { font-size:12px; } .v-ticket { padding:11px; } }
+
+/* Founder selection, hearings and annual profile. */
+.v-role canvas { margin:0 auto 5px; }
+.v-role[aria-pressed=true] { color:white; background:#257752; }
+.v-practice .small { margin:8px 0; }
+.v-profile .v-flex { margin:12px 0; }
+.v-profile .v-head { font-size:22px; }
+.v-rating { display:grid; grid-template-columns:minmax(5em,auto) 1fr auto; gap:10px; align-items:center; font-size:14px; margin:6px 0; }
+.v-rating .v-track { margin:0; }
+.v-rating .mono { min-width:3em; text-align:right; }
+.v-rating.v-style .v-track i { background:#d78b28; }
+.v-story-end .v-ledger { margin:9px 0 0; }
+.v-findings summary { list-style:none; }
+.v-findings summary .small { margin-left:auto; }
+.v-status .v-line { flex-wrap:wrap; gap:2px 8px; }
+.v-status .v-caption { font-size:12px; }
+.v-line>:first-child,.v-flex>div { overflow-wrap:anywhere; min-width:0; }
+.v-budget .v-body { margin:0; }
+.v-caption+.v-body { margin-top:4px; }
+.v-flag canvas { width:auto; max-width:36px; }
+.v-ledger summary,.v-story-end,.v-ticket,.v-profile { overflow-wrap:anywhere; }

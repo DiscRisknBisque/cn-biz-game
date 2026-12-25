@@ -1,19 +1,20 @@
 /* One year at a small software studio. Monetary amounts are whole thousands
    of yuan. Keep the simulation free of DOM, wall clock and storage access. */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(typeof module === 'object' && module.exports ? require('./founder') : root.Founder);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Venture = api;
-})(typeof self === 'undefined' ? this : self, function () {
+})(typeof self === 'undefined' ? this : self, function (F) {
   'use strict';
   const capital = 100, target = 1000, wage = 6, overhead = 22;
   const t = (zh, en) => ({zh, en});
   const choice = (zh, en, fx) => ({label: t(zh, en), ...fx});
   const event = (art, title, story, ...options) => ({art, title, story, options});
   const proofs = {
+    funds: [t('资金流审计','Flow audit'),t('财产混同庭审','Asset hearing'),11,'commingle'],
     receipt: [t('验收单', 'Sign-off'), t('验收争议', 'Delivery dispute'), 5, 'nocontractfrog'],
     staff: [t('劳动合同', 'Staff contract'), t('用工争议', 'Staff dispute'), 7, 'doublewage'],
-    code: [t('代码权属协议', 'IP agreement'), t('代码权属争议', 'IP dispute'), 9, 'dayjobshadow']
+    code: [t('代码权属协议', 'IP agreement'), t('代码权属争议', 'IP dispute'), 9, 'ownershade']
   };
   const events = [
     () => event('msHan', t('首单十万，月底能到账吗？', 'Your first ¥100k deal'),
@@ -40,7 +41,7 @@
       choice('限量接单，留点口碑', 'Cap orders to protect service', {sale:45, rep:2, energy:1})),
     r => dispute(r,'receipt', '一月的客户要求退款，说从未确认交付。对方开会时带了三个人，你带了什么？',
       'January’s client denies accepting the work. They brought three people. What did you bring?', 58, 88),
-    () => event('cashbox', t('半年了，房租也长大了', 'The rent grew up, too'),
+    r => r.role ? F.finance(r) : event('cashbox', t('半年了，房租也长大了', 'The rent grew up, too'),
       t('房东说看好你的发展，决定分享你的成长。下半年办公室怎么安排？','Your landlord wants a share of your success. Where will you work for the rest of the year?'),
       choice('搬回家，省下场租', 'Move home and cut overhead', {cost:8, fixed:-8, rep:-1, energy:-2}),
       choice('换共享办公室', 'Switch to a coworking space', {fixed:-3, energy:1}),
@@ -52,7 +53,7 @@
       choice('熬夜自己做，谈好现结', 'Work nights for immediate payment', {sale:128, energy:-3}),
       choice('请翻译，走客户结算周期', 'Hire a translator and accept terms', {sale:162, cost:32, wait:2, rep:1}),
       choice('只卖现有版本', 'License the current version', {sale:54, energy:2})),
-    r => dispute(r,'code', '三月的合作方质疑你能否转售源码。渠道商暂停了签约，等你说明。','Your March contractor disputes your resale rights. A partner pauses the deal pending clarification.', 74, 120),
+    r => r.role ? F.offer(r) : dispute(r,'code', '三月的合作方质疑你能否转售源码。渠道商暂停了签约，等你说明。','Your March contractor disputes your resale rights. A partner pauses the deal pending clarification.', 74, 120),
     () => event('filingeye', t('平台改了推荐规则', 'The algorithm changed'),
       t('昨天还有两千次访问，今天只剩你和你妈。新客从哪儿来？','Yesterday, 2,000 visitors. Today, you and your mum. Where will you find customers?'),
       choice('买流量冲一波销量', 'Buy traffic for a sales push', {sale:152, cost:60, energy:-1}),
@@ -92,7 +93,7 @@
     [t('同行转单','Overflow work'), 20], [t('临时搬机房','Server move'), -18],
     [t('周末讲课','Weekend class'), 8], [t('临时加带宽','More bandwidth'), -6]
   ];
-  function start(seed, day) {
+  function start(seed, day, role='solo') {
     let x = seed >>> 0;
     const order = news.map((_,i) => i);
     for (let i = order.length-1; i > 1; i--) {
@@ -100,14 +101,16 @@
       const j = 1 + x % i;
       [order[i], order[j]] = [order[j], order[i]];
     }
-    return {day, order, month:1, phase:'deal', cash:capital, sales:0, costs:0, salary:0, hours:0,
+    return {day, order, role, seed:seed>>>0, personalLoss:0, month:1, phase:'deal', cash:capital, sales:0, costs:0, salary:0, hours:0,
       rep:2, energy:4, team:0, fixed:overhead, files:{}, invoices:[], journal:[]};
   }
   const due = r => r.invoices.filter(i => i.month <= r.month).reduce((a,i) => a+i.amount,0);
   const outstanding = r => r.invoices.reduce((a,i) => a+i.amount,0);
   const profit = r => r.sales - r.costs - r.salary;
   const bonus = r => Math.max(0, Math.min(profit(r), r.cash - capital));
-  const personal = r => r.salary + bonus(r);
+  const personal = r => r.salary + bonus(r) - (r.personalLoss||0);
+  const profile = r => F.profile(r,personal(r),outstanding(r));
+  const hits = r => r.role ? F.callback(r) : [];
   const bills = r => r.fixed + r.team*12 + wage;
   const base = r => 8 + r.rep*4;
   const headline = r => news[r.order[r.month-1]];
@@ -115,10 +118,14 @@
     // Each day's clients have a different rush budget.
     return 14 + (r.order[r.month-1] * 7 % 6) * 4;
   }
-  const forecast = r => r.cash + due(r) + base(r) + headline(r)[1] - bills(r);
+  const forecast = r => r.cash + due(r) + base(r) + headline(r)[1] - bills(r) - hits(r).reduce((s,h)=>s+h.cost,0);
   const cap = (n,max) => Math.max(0,Math.min(n,max));
 
   function current(r) {
+    if (r.phase==='hearing') return F.hearingCard(r);
+    if (r.phase==='verdict') return {options:[{label:t('确认结果','Accept result')}]};
+    if (r.phase==='call') return F.call(r);
+    if (r.phase==='fork') return F.fork(r);
     if (r.phase === 'deal') return events[r.month-1](r);
     if (r.phase !== 'work') return null;
     const ops = [];
@@ -128,7 +135,17 @@
       ops.push(choice('让利约一成，提前收尾款', 'Collect future invoices at about 90%', {collect:pending, cost:fee, energy:-1}));
     }
     for (const key in r.files) {
-      if (r.files[key] === 'risk') ops.push(choice('协商补齐' + proofs[key][0].zh, 'Negotiate ' + proofs[key][0].en, {proof:key, cost:22, energy:-2}));
+      if (r.files[key] !== 'risk') continue;
+      const title=key==='funds'?t('请会计逐笔核对并审计','Reconcile transfers with an auditor'):
+        key==='staff' && r.month>2?t('按今天的日期补签，保留空档记录','Sign now and document the gap'):
+        t('协商补齐'+proofs[key][0].zh,'Negotiate '+proofs[key][0].en);
+      ops.push(choice(title.zh,title.en,{proof:key,cost:22,energy:-2}));
+    }
+    if (r.role) {
+      if (r.month===2 && r.files.staff==='risk')
+        ops.push(choice('小魏暂时不签，发书面催签函并留存回复','Wei wants to wait. Document your request and her reply',{refusal:true,energy:-1}));
+      const q=F.request(r);
+      ops.push(choice('同行来电 · '+q.topic.zh,'Peer call · '+q.topic.en,{call:q,energy:-1}));
     }
     ops.push(choice('加班接急单', 'Take a rush job', {sale:market(r)+r.rep*4+r.team*20, energy:-2}),
       choice('回访客户，积累口碑', 'Check in with customers', {rep:1, energy:1}),
@@ -144,9 +161,31 @@
     const card = current(r);
     const c = card && card.options[index];
     if (!c || !enabled(r,c)) return false;
-    if (r.phase === 'deal') {
-      r.entry = {start:r.cash, deal:c, title:card.title};
+    if (r.phase==='hearing') return F.argue(r,index);
+    if (r.phase==='verdict') {
+      const a=r.hearing;
+      r.entry={start:r.cash,court:a};
+      spend(r,a.cost);
+      r.personalLoss=(r.personalLoss||0)+a.personal;
+      r.rep=cap(r.rep+(a.outcome==='victory'?1:-1),5);
+      r.files[a.key]='closed';
+      delete r.hearing;
+      if (a.level) {
+        r.entry.title=t('小魏的劳动仲裁','Wei’s hearing');
+        r.entry.deal=choice('出庭应诉','Defend the claim',{resolve:'staff'});
+        r.phase='work';
+      } else r.phase='deal';
+      return true;
     }
+    if (c.call) {
+      r.call=c.call;
+      r.phase='call';
+      return true;
+    }
+    if (r.phase==='deal') {
+      r.entry=Object.assign(r.entry||{start:r.cash},{deal:c,title:card.title});
+    } else if (r.phase==='fork') r.entry.side={...c,id:card.id};
+    if (r.phase==='call') delete r.call;
     if (c.sale && c.wait) {
       r.sales+=c.sale;
       r.invoices.push({month:r.month+c.wait, amount:c.sale});
@@ -164,7 +203,8 @@
     if (c.resolve) r.files[c.resolve]='closed';
     if (c.team) r.team=c.team;
     r.fixed += c.fixed || 0;
-    if (r.phase === 'deal') r.phase='work';
+    if (r.phase==='deal') r.phase=r.role && F.fork(r)?'fork':'work';
+    else if (r.phase==='fork') r.phase='work';
     else closeMonth(r,c);
     return true;
   }
@@ -172,6 +212,8 @@
   function closeMonth(r,work) {
     const e = r.entry;
     Object.assign(e,{work, recurring:base(r), due:due(r), news:headline(r), bills:bills(r)});
+    e.hits=hits(r);
+    for (const hit of e.hits) spend(r,hit.cost);
     r.cash+=e.due;
     r.invoices=r.invoices.filter(i=>i.month>r.month);
     income(r,e.recurring);
@@ -195,6 +237,7 @@
     if (r.phase!=='receipt') return false;
     r.month++;
     r.phase='deal';
+    F.beginHearing(r);
     return true;
   }
   const endings = [
@@ -214,6 +257,6 @@
     if (outstanding(r)>bonus(r)) return endings[3];
     return endings[personal(r)>=600 ? 5 : 4];
   }
-  return {start,current,act,next,enabled,ending,proofs,capital,target,wage,startingBills:overhead+wage,base,headline,bills,forecast,
+  return {start,current,act,next,enabled,ending,profile,hits,proofs,capital,target,wage,startingBills:overhead+wage,base,headline,bills,forecast,
     due,outstanding,profit,bonus,personal};
 });

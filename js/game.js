@@ -698,7 +698,8 @@
   }
 
   function studioUI() {
-    return global.StudioUI({ state:state, h:h, sprite:sprite, T:T, lv:lv, go:go, toast:toast });
+    return global.StudioUI({ state:state, h:h, sprite:sprite, T:T, lv:lv, go:go, toast:toast,
+      dexEntry:dexEntry, checkSecret:checkSecret, gate:gate });
   }
 
   function screenTitle() {
@@ -712,7 +713,7 @@
           else if (!resumeChapter()) go('map');
         });
       }
-    }, [h('strong', {text:resume ? ui('continueGame') : lv('Play quiz', '法律闯关')})]);
+    }, [h('strong', {text:resume ? ui('continueGame') : lv('Practice cases', '案例练习')})]);
     return studioUI().title(quiz, resume);
   }
 
@@ -2373,7 +2374,7 @@
 
     /* Routes that carry a bonus entry hand it over at the ending. */
     if (camp.bonusDex) {
-      state.dex[camp.bonusDex.id] = beat ? 'caught' : 'seen';
+      if (beat || !state.dex[camp.bonusDex.id]) state.dex[camp.bonusDex.id] = beat ? 'caught' : 'seen';
       if (view.runPoints === max) state.shiny[camp.bonusDex.id] = true;
     }
 

@@ -1,7 +1,7 @@
 /* The studio uses the same controls, save and language preference as the quiz. */
 (function (global) {
   'use strict';
-  const V = global.Venture;
+  const V = global.Venture, F=global.Founder;
   const money = n => (n<0?'−':'')+'¥'+(Math.abs(n)*1000).toLocaleString('en-US');
   const signed = n => (n>0?'+':'')+money(n);
   const delta = n => (n>0?'+':'')+n;
@@ -10,7 +10,7 @@
     return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   }
 
-  function screens({state, h, sprite, T, lv, go, toast}) {
+  function screens({state, h, sprite, T, lv, go, toast, dexEntry, checkSecret, gate}) {
     const z=(zh,en)=>lv(en,zh);
     const text=(cls,value,tag='div')=>h(tag,{class:cls,text:value});
     const box=(cls,...kids)=>h('div',{class:cls},kids);
@@ -25,36 +25,42 @@
     const r=runs[mode];
     const month=n=>z(n+' 月','Month '+n);
     const disclaimer=z('虚构经营模拟，仅供娱乐，不构成法律或财务建议。','Fictional simulation. For fun only. No legal or financial advice.');
+    function choose(type) {
+      runs.mode=type;
+      runs.choice=type===daily ? (Number(today().replace(/-/g,''))%2?'solo':'foreign') : 'solo';
+      go('briefing');
+    }
     function play(type,retry=false) {
       runs.mode=type;
       const old=runs[type];
       if (!old || retry || (type===daily && old.day!==today() && old.phase==='done')) {
+        if (old && !old.role && old.phase!=='done') runs['legacy_'+type]=old;
         const day=type===daily ? today() : null;
-        runs[type]=V.start(day ? Number(day.replace(/-/g,'')) : Math.random()*4294967296,day);
+        runs[type]=V.start(day ? Number(day.replace(/-/g,'')) : Math.random()*4294967296,day,runs.choice);
       }
       go('studio');
     }
     function menu(type) {
       const saved=runs[type];
-      const active=saved && saved.phase!=='done';
+      const active=saved && saved.role && saved.phase!=='done';
       const isDay=type===daily;
-      const recap=saved && !active && (!isDay || saved.day===today());
+      const recap=saved && saved.role && !active && (!isDay || saved.day===today());
       let title=isDay ? z('今日创业挑战','Daily challenge') : z('开始创业','Start a business');
       if (active) title=(isDay ? z('继续挑战','Resume daily') : z('继续创业','Resume studio'))+' · '+month(saved.month);
       if (recap) title=isDay ? z('今日战报 · 再挑战','Daily result · Retry') : z('再开一家公司','Start another studio');
       const sub=isDay ? (active ? saved.day : today())+z('  ·  大家同一组行情','  ·  Same market for everyone') :
-        (active ? z('公司现金 ','Cash ')+money(saved.cash) : z('自由模式  ·  每局行情不同','Free play · A fresh market each run'));
+        (active ? z('公司现金 ','Cash ')+money(saved.cash) : z('选身份，做决策，解锁你的老板画像','Choose a founder and discover your boss type'));
       return h('button',{class:'btn v-start '+(isDay?'':'primary'),onclick:()=>{
         runs.mode=type;
-        if (!runs.briefed && !active && !recap) go('briefing');
-        else play(type, !isDay && recap);
+        if (active || (isDay && recap)) play(type);
+        else choose(type);
       }},[
         box('',text('',title,'strong'),text('sub',sub,'span')),text('v-chevron','▶')]);
     }
     function title(quiz,canContinue) {
       const profile=state.player && state.player.name;
       return [
-        box('logo v-brand',text('v-name',name,'h1'),text('v-motto',z('开公司赚钱，怎么就这么难？','Why is it so hard to turn a profit?'))),
+        box('logo v-brand',text('v-name',name,'h1'),text('v-motto',z('开一年公司，测测你适不适合当老板','One year. What kind of boss are you?'))),
         box('v-cover',
           box('v-sky',box('v-sun'),box('v-tower t1'),box('v-tower t2'),box('v-tower t3'),box('v-tower t4'),
             box('v-glass'),box('v-worker',sprite(state.hero+'suit',6)),box('v-monitor',sprite('oldpc',5)),
@@ -62,32 +68,41 @@
           box('v-tag',text('v-prompt',z('开局 10 万，给你一年','¥100,000 · 12 months')),
             text('v-goal',z('你能赚到第一个 100 万吗？','Can you take home ¥1 million?')))),
         menu(regular),menu(daily),
-        runs.daily && runs.daily.phase!=='done' && runs.daily.day!==today() ?
+        ...[regular,daily].map(type=>{
+          const key=[type,'legacy_'+type].find(k=>runs[k] && !runs[k].role && runs[k].phase!=='done');
+          if(!key) return null;
+          const label=type===daily?z('继续旧版每日挑战','Resume previous daily'):z('继续旧版创业','Resume previous studio');
+          return btn(label+' · '+month(runs[key].month),()=>{runs.mode=key;go('studio');},'v-plain');
+        }),
+        runs.daily && runs.daily.role && runs.daily.phase!=='done' && runs.daily.day!==today() ?
           btn(z('放弃旧挑战，开始今天的行情','Replace previous challenge with today’s'),()=>{
-            if (confirm(z('将替换未完成的每日挑战，确定继续？','Replace your unfinished daily run?'))) play(daily,true);
+            if (confirm(z('将替换未完成的每日挑战，确定继续？','Replace your unfinished daily run?'))) choose(daily);
           },'v-plain') : null,
         box('v-links',btn(z('创业记录','My runs'),()=>go('records')),btn(profile ? z('角色 · ','Edit · ')+profile : z('设置角色','My founder'),()=>go('login'))),
-        text('v-divider',z('经典模式  /  测测你适不适合当老板','Classic quiz  /  Can you run a business?')),
-        box('v-links',quiz,btn(z('法律图鉴','LAW DEX'),()=>go('dex'))),
-        box('v-links',canContinue ? btn(z('换条路线','SWITCH ROUTE'),()=>go('routes')):null,
-          btn(z('关于本游戏','ABOUT'),()=>go('about'),'v-plain'))
+        box('v-links',btn(z('法律图鉴','LAW DEX'),()=>go('dex')),btn(z('关于本游戏','ABOUT'),()=>go('about'))),
+        h('details',{class:'v-ledger v-practice',open:canContinue?'open':null},[
+          h('summary',{text:z('加练室 · 案例与庭审','Practice room · Cases & hearings')}),
+          text('small',z('用独立存档练习完整案例和两场庭审，收集的精灵与主线共用。','Practise both casebooks and hearings separately. Your collection is shared.')),
+          box('v-links',quiz,canContinue?btn(z('换条路线','SWITCH ROUTE'),()=>go('routes')):null)])
       ];
     }
 
     function briefing() {
+      const role=F.roles[runs.choice];
+      const ids=mode===daily?[runs.choice]:Object.keys(F.roles);
       return [
-        box('panel v-ticket',
-          box('v-flex',sprite(state.hero+'suit',4),box('',
-            text('v-caption',z('1 月 1 日  /  软件工作室','Jan 1  /  Software studio')),
-            text('v-head',z('恭喜，你被自己录用了！','Congratulations, you hired yourself!'),'h2'))),
-          text('v-note',z('你的月薪是 6,000 元。想赚到一百万，剩下的得靠年末分利润。','You earn ¥6,000 a month. To take home a million, the rest has to come from year-end profit.')),
+        text('v-caption',mode===daily?today()+z(' · 今日身份',' · Today’s role'):z('第一章  /  辞职以后','Chapter 1  /  After quitting')),
+        text('v-head',z('恭喜，你被自己录用了！','Congratulations, you hired yourself!'),'h2'),
+        box('v-links',...ids.map(id=>h('button',{class:'btn center v-role','aria-pressed':runs.choice===id,
+          onclick:()=>{runs.choice=id;go('briefing');}},[sprite(id==='solo'?'oldpc':'visa',3),text('',T(F.roles[id].name),'strong')]))),
+        box('panel v-ticket',text('v-body',T(role.intro)),
           row(z('公司启动资金','Starting cash'),money(V.capital)),
-          row(z('每月开销，含你的工资','Starting monthly bills incl. pay'),money(V.startingBills)),
+          row(z('每月开销，含你的工资','Initial bills incl. pay'),money(V.startingBills)),
           row(z('个人年收入目标','Personal goal'),money(V.target),'v-total'),
-          text('v-body',z('每月做一次经营决策，再安排一次行动。月底钱不够付账就得关门，客户欠你的钱可不能拿来发工资。','Make one deal and one action each month. Cover the bills or close up. You can’t pay wages with unpaid invoices.')),
-          payoutNote()),
-        box('v-budget',text('small',disclaimer),text('small',z('游戏中的争议结果由剧情决定，实际情况请咨询专业人士。','Dispute outcomes are scripted. Seek professional advice for real situations.'))),
-        btn(z('明白了，接第一单','Understood · Take my first order'),()=>{runs.briefed=true;play(mode);},'primary'),back()];
+          text('v-note',z('签过的合同、没收回的钱、偷过的懒，年底都会写进你的老板画像。','Signed contracts, unpaid deals and days off will all shape your founder profile.')),
+          text('small',z('每月谈一笔生意，安排一次行动。月底先付账，再给自己发 6,000 元。现金不够，提前停业。','Make a deal and take one action each month. Pay bills and a ¥6,000 salary or close early.'))),
+        text('small',disclaimer+z(' 纠纷与奖惩按剧情简化。',' Disputes and penalties are scripted.')),
+        btn(z('明白了，接第一单','Understood · Take my first order'),()=>play(mode,true),'primary'),back()];
     }
     function status() {
       const top=box('v-line',text('v-caption',(r.day ? r.day+'  ·  ' : '')+month(r.month)+' / 12'),
@@ -99,24 +114,36 @@
         box('',text('small',z('口碑','Trust')),text('mono',r.rep+'/5','b')));
       const flags=Object.keys(r.files).filter(k=>r.files[k]!=='closed').map(k=>{
         const info=V.proofs[k],risk=r.files[k]==='risk';
-        return box('v-flag '+(risk?'v-risk':''),sprite(risk?info[3]:'icoShield',2),
-          text('',risk ? z('缺','Missing ')+T(info[0])+z(' · '+info[2]+' 月有争议',' · M'+info[2]) : T(info[0])));
+        const late=k==='staff' && r.journal.some((e,i)=>i>1 && e.work.proof==='staff');
+        return box('v-flag '+(risk?'v-risk':''),sprite(risk?info[3]:'icoShield',risk&&info[2]-r.month<=1?2:1),
+          text('',risk ? z('缺','Missing ')+T(info[0])+z(' · '+info[2]+' 月',' · M'+info[2]) : (late?z('补签 · ','Late · '):'')+T(info[0])));
+
       });
+      for(const [i,e] of r.journal.entries()) {
+        if(!e.side?.expose) continue;
+        const deadline=F.callbacks[i+1][0];
+        if(deadline<r.month || (deadline===r.month && r.phase==='receipt')) continue;
+        const item=dexEntry(F.finds(e).find(x=>x.id===e.side.id)?.monster);
+        if(item) flags.push(box('v-flag v-risk',sprite(item.monster,2),text('',T(item.name)+' · '+month(deadline))));
+      }
       const earned=V.personal(r);
       return box('v-status',top,
-        row(z('预计到手','Est. take-home'), money(earned)+' / ¥1,000,000'),
-        box('v-track',h('i',{style:'width:'+Math.min(100,earned*100/V.target)+'%'})),heads,
+        row((r.role?T(F.roles[r.role].name)+' · ':'')+z('预计到手','Est. take-home'), money(earned)+' / ¥1,000,000'),
+        box('v-track',h('i',{style:'width:'+Math.max(0,Math.min(100,earned*100/V.target))+'%'})),heads,
         flags.length?box('v-flags',...flags):null);
     }
     function effects(c) {
       const a=[];
       if (c.locked) return z('未留存这份证据','Missing evidence');
+      if (c.call) return z('借用本月行动答疑 · 精力 −1 · 最多 ¥18,000','Spend one action and 1 energy · Up to ¥18,000');
+      if (c.advice) return '';
       if (c.collect) a.push(z('提前到账 ','Early ')+signed(c.collect-c.cost));
       if (c.sale) a.push((c.wait ? (r.month+c.wait>12 ? z('明年','Next year ') : '')+month((r.month+c.wait-1)%12+1)+z('收 ',' ') : z('现收 ','Cash '))+signed(c.sale));
       if (c.cost && !c.collect) a.push(z('支出 ','Cost ')+money(c.cost));
       if (c.team || c.fixed) a.push(z('月支出','Monthly ')+signed(c.team?12:c.fixed));
       if (c.proof) a.push('✓ '+T(V.proofs[c.proof][0]));
       if (c.risk) a.push(z('缺','No ')+T(V.proofs[c.risk][0]));
+      if (c.expose) a.push(z('留下隐患','Open risk'));
       if (c.rep) a.push(z('口碑','Trust ')+delta(Math.min(5,r.rep+c.rep)-r.rep));
       if (c.energy) a.push(z('精力','Energy ')+delta(Math.min(5,r.energy+c.energy)-r.energy));
       return a.join('  ·  ');
@@ -127,24 +154,112 @@
         row(z('累计营业收入','Sales'),money(r.sales)),
         row(z('经营支出','Business expenses'),money(r.costs)),
         row(z('已领工资','Salary paid'),money(r.salary)),
+        r.personalLoss?row(z('个人承担','Personal loss'),signed(-r.personalLoss)):null,
         row(z('公司利润','Profit'),money(V.profit(r))),
         ...r.invoices.map(i=>row((i.month>12?z('明年','Next year '):'')+month((i.month-1)%12+1)+z(' 到账',' payment'),money(i.amount))),
         text('small',z('每月做一次决策，再安排一次行动。老客每月贡献 ¥8,000，每星口碑再加 ¥4,000，也能提高急单报价。精力不足时，部分选项会锁定。每月底结账，先付开支，再给自己发 ¥6,000 工资。付不清就停业。','Make one decision and one action monthly. Clients pay ¥8,000 plus ¥4,000 per trust point. Trust also raises rush rates. Low energy locks options. Cover bills and a ¥6,000 salary at month end or shut down.')),
         payoutNote(),text('small',disclaimer)]);
     }
     function payoutNote() {
-      return text('small',z('个人所得 = 实领工资 + 年末分配。先为公司留足 10 万本金，只分已到账的正利润。金额为简化游戏设定，未单列税费。','Take-home = salary + year-end payout. Keep ¥100k in the studio and distribute only positive cash-backed profit. Taxes are omitted in this simulation.'));
+      return text('small',z('个人所得 = 实领工资 + 年末分配 − 个人损失。先为公司留足 10 万本金，只分已到账的正利润。金额为简化游戏设定，未单列税费。','Take-home = salary + year-end payout less personal losses. Keep ¥100k in the studio and distribute only positive cash-backed profit. Taxes are omitted in this simulation.'));
+    }
+    function collect(e) {
+      for(const item of F.finds(e)) {
+        const id=item.monster;
+        if(item.caught) state.dex[id]='caught';
+        else if(!state.dex[id]) state.dex[id]='seen';
+        if(item.shiny) state.shiny[id]=true;
+      }
+      checkSecret('solo'); checkSecret('foreign');
     }
     function action(index) {
+      const count=r.journal.length;
       if (!V.act(r,index)) return;
+      if (r.journal.length>count && r.role) collect(r.journal[count]);
       if (r.phase==='done') {
         runs.history.unshift({date:today(),run:r});
         runs.history.length=Math.min(10,runs.history.length);
         global.Sound.play(r.journal[r.month-1].shortfall?'gameover':'caught');
-      } else global.Sound.play('coin');
+      } else global.Sound.play(r.phase==='verdict'&&r.hearing.outcome==='defeat'?'bad':'coin');
       go('studio');
     }
+    function panelForCase(e) {
+      const cards=F.finds(e);
+      if(!cards.length) return null;
+      return box('v-findings',...cards.map(item=>{
+        const d=dexEntry(item.monster),sc=F.scene(item.id);
+        const mark=item.shiny?z('闪光','Shiny'):item.caught?z('收服','Caught'):z('遭遇','Seen');
+        return h('details',{class:'v-ledger'},[
+          h('summary',{},[box('v-flex',sprite(d.monster,2,item.shiny?'shiny':null),
+            text('',mark+' · '+T(d.name)),text('small',z('看对策','Read tip')))]),
+          text('v-body',T(d.weak)),
+          text('small',T(sc.law)),text('small',T(global.Content.AS_OF)+' · '+disclaimer)]);
+      }));
+    }
+    function narrative(run,e) {
+      if(!run.role) return null;
+      const lines=[];
+      if(e.side) {
+        lines.push(text('v-body',T(e.side.label)));
+        if(e.side.expose) {
+          const start=run.journal.indexOf(e)+1;
+          lines.push(text('small',z('这件事还没解决，','Still open. Check again in ')+month(F.callbacks[start][0])+z('会有回音。','.')));
+        }
+      }
+      if(e.court) {
+        lines.push(text('v-body',T(e.court.moves.at(-1).reply)));
+        if(e.court.personal) lines.push(row(z('另计个人损失','Personal loss outside company books'),signed(-e.court.personal),'v-loss'));
+      }
+      if(e.work.advice) {
+        const sc=F.scene(e.work.advice);
+        lines.push(text('v-caption',z('同行来电 · 你的建议','Peer call · Your advice')),
+          text('v-body',T(sc.choices[e.work.answer].verdict)),
+          h('details',{class:'v-ledger'},[h('summary',{text:z('回看案例与依据','Review case & sources')}),
+            text('small',T(sc.prompt)),text('v-body',T(sc.tip)),text('small',T(sc.law))]));
+      }
+      return box('v-story-end',...lines,panelForCase(e));
+    }
+    function hearing() {
+      const a=r.hearing, staff=!!a.level, last=a.moves.at(-1);
+      const origin=r.journal[staff?1:5];
+      const repair=r.journal.findIndex(e=>e.work.proof===a.key);
+      const caseFile=box('v-budget',text('v-caption',z('从你的账本调取','From your records')),
+        text('v-body',month(staff?2:6)+' · '+T(origin.deal.label)),
+        staff && origin.work.refusal?text('v-body',month(2)+' · '+T(origin.work.label)):null,
+        repair>=0?text('v-body',month(repair+1)+' · '+T(r.journal[repair].work.label)):null);
+      if(r.phase==='verdict') {
+        return [status(),box('panel v-ticket',
+          box('v-flex',sprite(staff?'arbitrator':'judge',3),text('v-head',a.outcome==='victory'?z('抗辩成功','Claim defended'):a.outcome==='risky'?z('达成和解','Settlement'):z('抗辩失败','Defence failed'))),
+          text('v-body',T(last.reply)),caseFile,
+          row(z('公司纠纷支出','Studio costs'),signed(-a.cost)),
+          row(z('老板个人损失','Your own loss'),signed(-a.personal)),
+          text('small',z('本局剧情结算，金额与结果仅供游戏体验。','Simulated outcome and amounts.'))),
+          btn(staff?z('结算，安排七月行动','Settle and plan July'):z('结算，回到十一月订单','Settle and return to orders'),()=>action(0),'primary')];
+      }
+      const card=V.current(r);
+      return [status(),box('panel v-story',
+        box('v-flex',sprite(card.art,3),box('',text('v-caption',staff?z('劳动仲裁','Labour hearing'):z('财产混同庭审','Asset hearing')),text('v-head',T(card.title)))),
+        row(z('信誉','Credibility')+' '+a.credibility+' · '+z('对方气势','Opponent')+' '+a.poise,z('心证 ','Conviction ')+a.conviction),
+        last?text('v-note',T(last.reply)):null,text('v-body',T(card.story))),caseFile,
+        ...card.options.map((o,i)=>h('button',{class:'btn choice v-option',disabled:o.locked?'disabled':null,onclick:()=>action(i)},[
+          text('idx',i+1,'span'),text('',T(o.label),'strong'),o.locked?text('sub',T(o.hint)||z('证据缺失','Missing evidence')):null])),
+        ledger()];
+    }
+    function portrait(run) {
+      if(!run.role) return null;
+      const p=V.profile(run);
+      return box('panel v-profile',
+        text('v-caption',z('测测你适不适合当老板','Your founder profile')+' · '+T(F.roles[run.role].name)),
+        box('v-flex',sprite(p.art,4),box('',text('v-head',T(p.name),'h2'),text('v-body',T(p.line)))),
+        row(z('创业适配度','Founder fit'),p.score+' / 100','v-total'),
+        ...p.labels.map((label,i)=>box('v-rating'+(i>=5?' v-style':''),text('',T(label)),box('v-track',h('i',{style:'width:'+(p.values[i]||0)+'%'})),
+          text('mono',p.values[i]===null?z('单干','Solo'):p.values[i]))),
+        text('small',z('适配度取前五项平均，未招人时跳过团队管理，停业扣 12 分。后两项只描述风格。','Fit averages the first five measures, omitting teamwork for solo runs. Closure costs 12 points. The last two describe style.')),
+        text('v-note',z('你接了 '+p.rush+' 次急单，休息 '+p.rest+' 次。留下 '+p.risks+' 处隐患，主动补救 '+p.repairs+' 次。','Rush jobs '+p.rush+' · Breaks '+p.rest+' · Risks '+p.risks+' · Repairs '+p.repairs)),
+        p.moment?box('',text('v-caption',month(p.moment.month)+' · '+(p.moment.cost?z('代价最大的一次','Costliest incident'):z('关键时刻','Decisive moment'))+' · '+money(p.moment.cost)),text('v-body',T(p.moment.title))):null);
+    }
     function studio() {
+      if (r.phase==='hearing'||r.phase==='verdict') return hearing();
       if (r.phase==='done') return report(r,false);
       if (r.phase==='receipt') {
         const e=r.journal[r.month-1];
@@ -152,10 +267,11 @@
           text('v-head',T(e.deal.label)+'  /  '+T(e.work.label)),
           e.deal.wait?row(z('本月新增赊销','New credit sales'),money(e.deal.sale)):null,
           ...cashRows(e),row(z('现金变化','Cash change'),signed(e.cash-e.start),'v-total'),
-          disputeRecap(r,e)||text('v-note',remark(e)),row(z('月底现金','Closing cash'),money(e.cash))),
+          disputeRecap(r,e)||text('v-note',remark(e)),row(z('月底现金','Closing cash'),money(e.cash)),narrative(r,e)),
           btn(month(r.month+1)+z('，继续营业',' · Continue'),()=>{V.next(r);go('studio');},'primary'),ledger()];
       }
       const card=V.current(r),work=r.phase==='work',news=V.headline(r);
+      const isCall=r.phase==='call',side=r.phase==='fork';
       const opts=card.options.map((c,i)=>{
         const disabled=!V.enabled(r,c);
         return h('button',{class:'btn choice v-option',disabled:disabled?'disabled':null,onclick:()=>action(i)},[
@@ -164,22 +280,29 @@
       });
       const balance=V.forecast(r);
       return [status(),
-        box('panel v-story',box('v-flex',sprite(card.art,3),box('',text('v-caption',work?z('02 / 月底行动','02 / Last action'):z('01 / 本月决策','01 / Decision')),text('v-head',T(card.title),'h2'))),
+        box('panel v-story',box('v-flex',sprite(card.art,3),box('',text('v-caption',isCall?z('同行来电 · 朋友请你出主意','Peer call · A friend asks for advice'):side?z('刚签完单，又来一条消息','New message'):work?z('月底行动','Last action'):z('本月决策','Decision')),text('v-head',T(card.title),'h2'))),
           text('v-body',T(card.story))),
-        box('v-budget',work?text('v-picked','✓ '+T(r.entry.deal.label)+' · '+effectsAtClose(r.entry.deal)):null,
+        isCall?text('small',z('这是同行的案例。答复占用本月行动，最多获得 1.8 万元转介收入。','This case belongs to a peer. Reply for up to ¥18,000 in referrals, using your monthly action.')):
+        box('v-budget',r.entry?.court?row(z('公司纠纷支出','Hearing costs'),signed(-r.entry.court.cost)):null,
+          (work||side) && !r.entry.court?.level?text('v-picked','✓ '+T(r.entry.deal.label)+' · '+effectsAtClose(r.entry.deal)):null,
+          work && r.entry.side?text('v-picked','✓ '+T(r.entry.side.label)+' · '+effectsAtClose(r.entry.side)):null,
+          ...V.hits(r).map(hit=>row(month(hit.month)+' · '+T(hit.reason),signed(-hit.cost),'v-loss')),
           row(z('老客收入','Recurring')+' '+signed(V.base(r))+'  ·  '+(news[1] ? T(news[0]) : z('行情平稳','Steady')),news[1]?signed(news[1]):'—'),
           row(z('到期回款','Due')+' '+signed(V.due(r))+'  ·  '+z('月支出含工资','Bills incl. pay'),signed(-V.bills(r))),
           row(z('行动前预计月底现金','Projected cash before action'),money(balance),'v-total '+(balance<0?'v-loss':''))),
-        ...opts,ledger()];
+        ...opts,isCall?btn(z('先不接，返回月底行动','Back to available actions'),()=>{delete r.call;r.phase='work';go('studio');},'v-plain'):null,ledger()];
     }
     function effectsAtClose(c) {
-      if (c.sale && c.wait) return z('应收 ','On credit ')+money(c.sale);
+      if (c.sale && c.wait) return z('应收 ','On credit ')+money(c.sale)+(c.cost?z(' · 现付 ',' · Paid ')+money(c.cost):'');
       return z('现金 ','Cash ')+signed((c.sale||0)-(c.cost||0));
     }
     function cashRows(e) {
       const net=c=>(c.wait?0:c.sale||0)+(c.collect||0)-(c.cost||0);
       return [row(z('月初现金','Opening cash'),money(e.start)),
         row(z('决策净收支','Decision cash flow'),signed(net(e.deal))),
+        e.side?row(T(e.side.label),signed(net(e.side))):null,
+        e.court?row(z('公司纠纷支出','Hearing costs'),signed(-e.court.cost)):null,
+        ...(e.hits||[]).map(hit=>row(month(hit.month)+' · '+T(hit.reason),signed(-hit.cost))),
         row(z('行动净收支','Action cash flow'),signed(net(e.work))),
         row(z('老客收入与到期回款','Recurring & collections'),signed(e.recurring+e.due)),
         row(T(e.news[0]),signed(e.news[1])),
@@ -187,7 +310,8 @@
     }
     function disputeRecap(run,e) {
       const key=e.deal.resolve;
-      if (!key) return null;
+      if (!key || e.court) return null;
+      if (key==='code' && run.role) return text('v-note',e.deal.closedSale?z('你为三月的外包模块留了权属协议，收购方签字了。','Your assignment for the March module closed this deal.'):z('旧版代码留在手里，收购没有成交。','You retained the old version. No buyout this time.'));
       const origin=run.journal.findIndex(j=>j.deal.risk===key || j.deal.proof===key);
       if (origin<0) return null;
       const start=run.journal[origin].deal;
@@ -215,6 +339,7 @@
       const total=V.personal(run);
       const hour='¥'+Math.round(total*1000/run.hours).toLocaleString('en-US');
       const summary=[name+' · '+(run.day||z('自由创业','Free play')),grade+' '+T(title),
+        ...(run.role?[T(V.profile(run).name)+' · '+z('创业适配度 ','Founder fit ')+V.profile(run).score+'/100']:[]),
         month(run.month)+' / 12 · '+z('个人所得 ','Take-home ')+money(total),
         z('营业收入 ','Sales ')+money(run.sales)+' · '+z('未收款 ','Unpaid ')+money(V.outstanding(run)),
         z('开局 10 万，你能赚到多少？','What can you earn starting with ¥100k?'),disclaimer].join('\n');
@@ -235,14 +360,16 @@
           row(z('分配前现金余额','Cash before payout'),money(run.cash)),
           row(z('实领工资','Salary received'),money(run.salary),'v-total'),
           row(z('利润分配','Payout'),money(V.bonus(run))),
+          run.personalLoss?row(z('个人承担','Personal loss'),signed(-run.personalLoss)):null,
           row(z('工作 ','Worked ')+run.hours+z(' 小时 · 时薪',' h · Hourly'),hour),
           payoutNote()),
+        portrait(run),
         h('details',{class:'v-ledger'},[h('summary',{text:z('逐月复盘','Review each month')}),
           ...run.journal.map((e,i)=>box('v-review',text('v-head',month(i+1)+' · '+T(e.title)),text('',T(e.deal.label)+' / '+T(e.work.label)),
             e.deal.wait?row(z('本月新增赊销','New credit sales'),money(e.deal.sale)):null,
-            ...cashRows(e),row(z('月底现金','Closing cash'),money(e.cash),'v-total'),disputeRecap(run,e)||text('small',remark(e))))]),
+            ...cashRows(e),row(z('月底现金','Closing cash'),money(e.cash),'v-total'),disputeRecap(run,e)||text('small',remark(e)),narrative(run,e)))]),
         archive ? btn(z('返回记录','Back to history'),()=>go('records'),'primary') :
-          btn(run.day && run.day===today()?z('再战今日行情','Retry today'):run.day?z('开始今日挑战','Play today'):z('再开一家公司','Start another studio'),()=>play(run.day?daily:regular,true),'primary'),
+          btn(run.day && run.day===today()?z('再战今日行情','Retry today'):run.day?z('开始今日挑战','Play today'):z('再开一家公司','Start another studio'),()=>choose(run.day?daily:regular),'primary'),
         btn(z('复制战报','Copy result'),share),back(),text('small center',disclaimer)];
     }
     function records() {
@@ -251,7 +378,7 @@
         ...runs.history.map(({run,date},i)=>{
           const end=V.ending(run);
           return h('button',{class:'btn',onclick:()=>{runs.selected=i;go('review');}},[
-            row(end[0]+' · '+T(end[1]),money(V.personal(run))),text('small',(run.day?z('每日 ','Daily ')+run.day:date)+'  ·  '+month(run.month)+' / 12')]);
+            row(end[0]+' · '+T(run.role?V.profile(run).name:end[1]),money(V.personal(run))),text('small',(run.day?z('每日 ','Daily ')+run.day:date)+'  ·  '+month(run.month)+' / 12')]);
         }),back()];
     }
     return {title,briefing,studio,records,review:()=>report(runs.history[runs.selected].run,true)};
