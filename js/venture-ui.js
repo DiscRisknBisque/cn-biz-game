@@ -100,7 +100,7 @@
           row(z('每月开销，含你的工资','Initial bills incl. pay'),money(V.startingBills)),
           row(z('个人年收入目标','Personal goal'),money(V.target),'v-total'),
           text('v-note',z('签过的合同、没收回的钱、偷过的懒，年底都会写进你的老板画像。','Signed contracts, unpaid deals and days off will all shape your founder profile.')),
-          text('small',z('每月谈一笔生意，安排一次行动。月底先付账，再给自己发 6,000 元。现金不够，提前停业。','Make a deal and take one action each month. Pay bills and a ¥6,000 salary or close early.'))),
+          text('small',z('订单里遇到麻烦，你来拍板。月底还有一次行动，可以补救、接急单或休息。月底先付账，再给自己发 6,000 元。现金不够，提前停业。','Make the calls on each deal. Keep one monthly action for repairs, rush jobs or rest. Pay bills and a ¥6,000 salary or close early.'))),
         text('small',disclaimer+z(' 纠纷与奖惩按剧情简化。',' Disputes and penalties are scripted.')),
         btn(z('明白了，接第一单','Understood · Take my first order'),()=>play(mode,true),'primary'),back()];
     }
@@ -121,10 +121,11 @@
       });
       for(const [i,e] of r.journal.entries()) {
         if(!e.side?.expose) continue;
-        const deadline=F.callbacks[i+1][0];
+        if(!F.pending(r,i+1) || r.entry?.side?.settles===i+1) continue;
+        const deadline=e.side.deadline||F.callbacks[i+1][0];
         if(deadline<r.month || (deadline===r.month && r.phase==='receipt')) continue;
-        const item=dexEntry(F.finds(e).find(x=>x.id===e.side.id)?.monster);
-        if(item) flags.push(box('v-flag v-risk',sprite(item.monster,2),text('',T(item.name)+' · '+month(deadline))));
+        const item=dexEntry(F.scene(e.side.id).rare||e.side.id.split('/')[0]);
+        if(item) flags.push(box('v-flag v-risk',sprite(item.monster,2),text('',T(e.side.title||item.name)+' · '+month(deadline))));
       }
       const earned=V.personal(r);
       return box('v-status',top,
@@ -135,15 +136,16 @@
     function effects(c) {
       const a=[];
       if (c.locked) return z('未留存这份证据','Missing evidence');
-      if (c.call) return z('借用本月行动答疑 · 精力 −1 · 最多 ¥18,000','Spend one action and 1 energy · Up to ¥18,000');
-      if (c.advice) return '';
+      if(c.assisted) a.push(z('精力不足，委托处理','Outsource at low energy'));
+      if(c.detail) a.push(T(c.detail));
       if (c.collect) a.push(z('提前到账 ','Early ')+signed(c.collect-c.cost));
       if (c.sale) a.push((c.wait ? (r.month+c.wait>12 ? z('明年','Next year ') : '')+month((r.month+c.wait-1)%12+1)+z('收 ',' ') : z('现收 ','Cash '))+signed(c.sale));
       if (c.cost && !c.collect) a.push(z('支出 ','Cost ')+money(c.cost));
       if (c.team || c.fixed) a.push(z('月支出','Monthly ')+signed(c.team?12:c.fixed));
       if (c.proof) a.push('✓ '+T(V.proofs[c.proof][0]));
       if (c.risk) a.push(z('缺','No ')+T(V.proofs[c.risk][0]));
-      if (c.expose) a.push(z('留下隐患','Open risk'));
+      if (c.expose) a.push(c.deadline===r.month ? z('年末处理费 ','Year-end fee ')+money(c.loss) : z('留到','Review in ')+month(c.deadline)+z('复核',''));
+      if(c.clear && !c.energy && !c.rep && !c.cost) a.push(z('已有记录','On file'));
       if (c.rep) a.push(z('口碑','Trust ')+delta(Math.min(5,r.rep+c.rep)-r.rep));
       if (c.energy) a.push(z('精力','Energy ')+delta(Math.min(5,r.energy+c.energy)-r.energy));
       return a.join('  ·  ');
@@ -157,7 +159,7 @@
         r.personalLoss?row(z('个人承担','Personal loss'),signed(-r.personalLoss)):null,
         row(z('公司利润','Profit'),money(V.profit(r))),
         ...r.invoices.map(i=>row((i.month>12?z('明年','Next year '):'')+month((i.month-1)%12+1)+z(' 到账',' payment'),money(i.amount))),
-        text('small',z('每月做一次决策，再安排一次行动。老客每月贡献 ¥8,000，每星口碑再加 ¥4,000，也能提高急单报价。精力不足时，部分选项会锁定。每月底结账，先付开支，再给自己发 ¥6,000 工资。付不清就停业。','Make one decision and one action monthly. Clients pay ¥8,000 plus ¥4,000 per trust point. Trust also raises rush rates. Low energy locks options. Cover bills and a ¥6,000 salary at month end or shut down.')),
+        text('small',z('处理订单和交付问题后，月底还有一次行动。未解决的问题可以在标注月份前补救。老客每月贡献 ¥8,000，每星口碑再加 ¥4,000，也能提高急单报价。精力不足时，部分选项会锁定。每月底结账，先付开支，再给自己发 ¥6,000 工资。付不清就停业。','After each deal, take one action. Fix open issues before the displayed month. Clients pay ¥8,000 plus ¥4,000 per trust point. Trust also raises rush rates. Low energy locks options. Cover bills and a ¥6,000 salary at month end or shut down.')),
         payoutNote(),text('small',disclaimer)]);
     }
     function payoutNote() {
@@ -200,19 +202,27 @@
       if(!run.role) return null;
       const lines=[];
       if(e.side) {
+        if(e.side.title) lines.push(text('v-caption',T(e.side.title)));
         lines.push(text('v-body',T(e.side.label)));
         if(e.side.expose) {
           const start=run.journal.indexOf(e)+1;
-          lines.push(text('small',z('这件事还没解决，','Still open. Check again in ')+month(F.callbacks[start][0])+z('会有回音。','.')));
+          const deadline=e.side.deadline||F.callbacks[start][0];
+          const follow=run.journal.findIndex(j=>j.work.repair===start || j.side?.settles===start);
+          if(follow>=0) lines.push(text('small',month(follow+1)+z('有后续处理记录。',' follow-up recorded.')));
+          else if(deadline<=run.month) lines.push(text('small',month(deadline)+z('已结算，见当月开支。',' settled in the monthly expenses.')));
+          else if(deadline>run.month) lines.push(text('small',month(deadline)+z('复核。',' review.')+(e.side.deadline?z('此前可用月底行动补救。',' Use an earlier monthly action to fix it.'):'')));
+        } else if(e.side.clear && e.side.title) {
+          lines.push(text('small',z('处理记录已归档。','Decision filed.')));
         }
       }
+      if(e.work.repair) lines.push(text('v-note',month(e.work.repair)+z('的遗留问题已处理。',' issue resolved. ')+T(e.work.detail)));
       if(e.court) {
         lines.push(text('v-body',T(e.court.moves.at(-1).reply)));
         if(e.court.personal) lines.push(row(z('另计个人损失','Personal loss outside company books'),signed(-e.court.personal),'v-loss'));
       }
       if(e.work.advice) {
         const sc=F.scene(e.work.advice);
-        lines.push(text('v-caption',z('同行来电 · 你的建议','Peer call · Your advice')),
+        lines.push(text('v-caption',z('旧版记录 · 你的建议','Prior run · Your advice')),
           text('v-body',T(sc.choices[e.work.answer].verdict)),
           h('details',{class:'v-ledger'},[h('summary',{text:z('回看案例与依据','Review case & sources')}),
             text('small',T(sc.prompt)),text('v-body',T(sc.tip)),text('small',T(sc.law))]));
@@ -226,6 +236,8 @@
       const caseFile=box('v-budget',text('v-caption',z('从你的账本调取','From your records')),
         text('v-body',month(staff?2:6)+' · '+T(origin.deal.label)),
         staff && origin.work.refusal?text('v-body',month(2)+' · '+T(origin.work.label)):null,
+        origin.side?.title?text('v-body',T(origin.side.title)+' · '+T(origin.side.label)):null,
+        ...r.journal.flatMap((e,i)=>e.work.repair===(staff?2:6)?[text('v-body',month(i+1)+' · '+T(e.work.detail))]:[]),
         repair>=0?text('v-body',month(repair+1)+' · '+T(r.journal[repair].work.label)):null);
       if(r.phase==='verdict') {
         return [status(),box('panel v-ticket',
@@ -271,7 +283,8 @@
           btn(month(r.month+1)+z('，继续营业',' · Continue'),()=>{V.next(r);go('studio');},'primary'),ledger()];
       }
       const card=V.current(r),work=r.phase==='work',news=V.headline(r);
-      const isCall=r.phase==='call',side=r.phase==='fork';
+      const side=r.phase==='fork';
+      const follow=work && F.aftermath(r.entry.side);
       const opts=card.options.map((c,i)=>{
         const disabled=!V.enabled(r,c);
         return h('button',{class:'btn choice v-option',disabled:disabled?'disabled':null,onclick:()=>action(i)},[
@@ -280,17 +293,16 @@
       });
       const balance=V.forecast(r);
       return [status(),
-        box('panel v-story',box('v-flex',sprite(card.art,3),box('',text('v-caption',isCall?z('同行来电 · 朋友请你出主意','Peer call · A friend asks for advice'):side?z('刚签完单，又来一条消息','New message'):work?z('月底行动','Last action'):z('本月决策','Decision')),text('v-head',T(card.title),'h2'))),
-          text('v-body',T(card.story))),
-        isCall?text('small',z('这是同行的案例。答复占用本月行动，最多获得 1.8 万元转介收入。','This case belongs to a peer. Reply for up to ¥18,000 in referrals, using your monthly action.')):
+        box('panel v-story',box('v-flex',sprite(card.art,3),box('',text('v-caption',side?T(card.speaker):work?z('月底行动','Last action'):z('本月决策','Decision')),text('v-head',T(card.title),'h2'))),
+          text('v-body',T(follow||card.story)),follow?text('small',z('本月还可以安排一次行动。','One monthly action remains.')):null,card.context?text('v-note',T(card.context)):null),
         box('v-budget',r.entry?.court?row(z('公司纠纷支出','Hearing costs'),signed(-r.entry.court.cost)):null,
           (work||side) && !r.entry.court?.level?text('v-picked','✓ '+T(r.entry.deal.label)+' · '+effectsAtClose(r.entry.deal)):null,
-          work && r.entry.side?text('v-picked','✓ '+T(r.entry.side.label)+' · '+effectsAtClose(r.entry.side)):null,
+          work && r.entry.side?text('v-picked','✓ '+T(r.entry.side.label)+(r.entry.side.cost||r.entry.side.sale?' · '+effectsAtClose(r.entry.side):'')):null,
           ...V.hits(r).map(hit=>row(month(hit.month)+' · '+T(hit.reason),signed(-hit.cost),'v-loss')),
           row(z('老客收入','Recurring')+' '+signed(V.base(r))+'  ·  '+(news[1] ? T(news[0]) : z('行情平稳','Steady')),news[1]?signed(news[1]):'—'),
           row(z('到期回款','Due')+' '+signed(V.due(r))+'  ·  '+z('月支出含工资','Bills incl. pay'),signed(-V.bills(r))),
           row(z('行动前预计月底现金','Projected cash before action'),money(balance),'v-total '+(balance<0?'v-loss':''))),
-        ...opts,isCall?btn(z('先不接，返回月底行动','Back to available actions'),()=>{delete r.call;r.phase='work';go('studio');},'v-plain'):null,ledger()];
+        ...opts,ledger()];
     }
     function effectsAtClose(c) {
       if (c.sale && c.wait) return z('应收 ','On credit ')+money(c.sale)+(c.cost?z(' · 现付 ',' · Paid ')+money(c.cost):'');
@@ -300,7 +312,7 @@
       const net=c=>(c.wait?0:c.sale||0)+(c.collect||0)-(c.cost||0);
       return [row(z('月初现金','Opening cash'),money(e.start)),
         row(z('决策净收支','Decision cash flow'),signed(net(e.deal))),
-        e.side?row(T(e.side.label),signed(net(e.side))):null,
+        e.side && net(e.side)?row(T(e.side.label),signed(net(e.side))):null,
         e.court?row(z('公司纠纷支出','Hearing costs'),signed(-e.court.cost)):null,
         ...(e.hits||[]).map(hit=>row(month(hit.month)+' · '+T(hit.reason),signed(-hit.cost))),
         row(z('行动净收支','Action cash flow'),signed(net(e.work))),
@@ -328,6 +340,7 @@
     }
     function remark(e) {
       if (e.shortfall) return z('月底还差 ','Short by ')+money(e.shortfall)+z('，工作室停业。',' at close. The studio shuts.');
+      if (e.work.repair) return z('补救花掉了这次行动，原定复核的额外支出已取消。','You spent your action on a fix and avoided the later charge.');
       if (e.work.collect) return z('少赚一点，把明天的承诺换成了今天的现金。','A smaller margin bought cash today.');
       if (e.work.proof) return z('这次协商成功，证据已收好。','Agreement reached. Evidence filed.');
       if (e.deal.wait) return z('交付就有收入，收到钱才能付房租。','Booked revenue won’t pay the rent until it lands.');

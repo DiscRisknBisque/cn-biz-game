@@ -1,17 +1,17 @@
 /* Story links between the studio, the original casebook and the two hearings.
    Store choices and evidence in the run. Reading a card never changes the run. */
 (function(root, factory) {
-  if (typeof module==='object' && module.exports) module.exports=factory(require('./content'));
-  else root.Founder=factory(root.Content);
-})(typeof self==='undefined'?this:self, function(C) {
+  if (typeof module==='object' && module.exports) module.exports=factory(require('./content'),require('./company'));
+  else root.Founder=factory(root.Content,root.CompanyStories);
+})(typeof self==='undefined'?this:self, function(C,Company) {
   'use strict';
   const t=(zh,en)=>({zh,en});
   const opt=(zh,en,fx)=>({label:t(zh,en),...fx});
   const roles={
     solo:{name:t('AI 独立开发者','Indie AI developer'),art:'oldpc',
-      intro:t('你辞掉了工作，用 AI 写出一套预约系统。第一位客户刚下单，老东家也发来了消息。','You quit your job and built a booking app with AI. Your first client and your old employer both have news.')},
+      intro:t('你辞掉了工作，用 AI 写出一套预约系统。第一位客户阿岚想让你赶在门店开业前上线。','You quit your job and built a booking app with AI. Your first client, Lan, needs it for opening day.')},
     foreign:{name:t('来华创业者','International founder'),art:'arrivals',
-      intro:t('你带着海外客户来到成都，独资开了一家软件公司。预约系统有了买家，你的工作手续还没办完。','You opened a wholly owned studio in Chengdu. Your booking app has a buyer, but your work papers are still pending.')}
+      intro:t('你带着海外客户来到成都，独资开了一家软件公司。店长阿岚买了你的预约系统，开业在即，你的工作手续还没办完。','You opened a wholly owned studio in Chengdu. Lan needs your app for opening day, but your work papers are pending.')}
   };
   const units={};
   for(const camp of C.CAMPAIGNS) for(const u of [...camp.chapters,camp.boss]) units[u.id]=u;
@@ -20,80 +20,8 @@
     return units[chapter].scenes[Number(i)];
   }
 
-  // Each role's twelve monthly pools jointly cover its entire original route.
-  const pools={
-    solo:['solo-entity','solo-veil','solo-code','solo-ai','solo-code','solo-veil','solo-tax','solo-ai','solo-boss','solo-tax','solo-boss','solo-exit'],
-    foreign:['visa','entity','chop','ip','labor','fx','labor','data','ip','tax','boss','boss']
-  };
-  function request(r) {
-    const chapter=pools[r.role][r.month-1];
-    const u=units[chapter];
-    const i=(Math.imul((r.seed^(r.seed>>>16))+r.month*7+r.order[r.month-1]*11,2654435761)>>>0)>>>5;
-    const id=chapter+'/'+(i%u.scenes.length);
-    const sc=scene(id);
-    const order=sc.choices.map((_,j)=>j);
-    let x=(i^0xa314c725)>>>0;
-    for(let n=order.length-1;n>0;n--) {
-      x=(Math.imul(1664525,x)+1013904223)>>>0;
-      const j=Math.floor((n+1)*x/4294967296);
-      [order[j],order[n]]=[order[n],order[j]];
-    }
-    return {id,order,art:u.monster,topic:u.title};
-  }
-  function call(r) {
-    const q=r.call, sc=scene(q.id);
-    return {art:q.art,title:q.topic,story:sc.prompt,options:q.order.map(i=>{
-      const c=sc.choices[i];
-      return {label:c.text, advice:q.id, answer:i, energy:-1, rep:c.score-1, sale:[0,8,18][c.score]};
-    })};
-  }
-
-  // A founder-specific scene changes both the books and a later negotiation.
-  function fork(r) {
-    const overseas=r.role==='foreign';
-    if(r.month===1) return overseas ? {
-      id:'visa/3',art:'visa',title:t('明早能来驻场吗？','On site tomorrow?'),
-      story:t('客户想让你本人到成都门店培训。你的工作手续还没办完，培训费今天就能收。','The buyer wants you to train staff in Chengdu before your work papers are ready. They can pay today.'),
-      options:[opt('请本地团队代为交付','Hire a local delivery partner',{cost:8,clear:true}),
-        opt('等手续办好再排期','Wait for clearance',{energy:-1,clear:true}),
-        opt('自己先去驻场','Go on site now',{sale:16,expose:true})]
-    } : {
-      id:'solo-code/0',art:'dayjobshadow',title:t('老东家认出了界面','A familiar interface'),
-      story:t('前同事发来截图。「这不是我们去年的项目吗？」买家也想知道你用谁的设备、什么时候写的代码。','An ex-colleague recognises the interface. Your buyer asks where and when the booking app was built.'),
-      options:[opt('整理私人设备和开发记录','Document your own devices and timeline',{energy:-1,clear:true}),
-        opt('请人核对权属材料','Pay for an ownership review',{cost:8,clear:true}),
-        opt('先收加急费，回头再解释','Take the rush fee and explain later',{sale:16,expose:true})]
-    };
-    if(r.month===4) return overseas ? {
-      id:'ip/0',art:'squatter',title:t('中文名上了热搜','A name goes viral'),
-      story:t('粉丝给产品取了个中文名「约好了」。印着新名字的联名周边明天就要开卖。','Fans named the app “Booked!” in Chinese. A partner wants that name on merchandise tomorrow.'),
-      options:[opt('先做检索和申请','Check the name and file first',{cost:9,clear:true}),
-        opt('先卖联名款','Launch the merchandise now',{sale:24,expose:true}),
-        opt('先用已有授权的品牌','Use a licensed partner brand',{energy:-1,clear:true})]
-    } : {
-      id:'solo-ai/1',art:'labelmark',title:t('一键生成宣传海报','One-click posters'),
-      story:t('客户想用新功能批量生成门店海报。渠道要求说明哪些图片由 AI 生成，今晚就是上线窗口。','Stores want AI posters. The distributor asks how generated images will be labelled before tonight’s launch.'),
-      options:[opt('赶在今晚发无标识版','Release without labels tonight',{sale:24,expose:true}),
-        opt('先加标识再发','Add labels before launch',{energy:-1,clear:true}),
-        opt('委托渠道处理标识','Outsource the labelling',{cost:9,clear:true})]
-    };
-    if(r.month===8) return {
-      id:'data/1',art:'crossborder',title:t('演示库里有真人','Real people in the demo'),
-      story:t('海外渠道商要看后台。预约表里有顾客姓名、手机号和到店时间。对方愿意为今晚的演示加钱。','Your overseas reseller offers a premium for a demo tonight. The live database contains names, phone numbers and appointments.'),
-      options:[opt('造一套虚构演示数据','Build a synthetic demo',{energy:-1,clear:true}),
-        opt('先把原表传过去','Send the raw list now',{sale:30,expose:true}),
-        opt('请团队制作离线样片','Commission an offline walkthrough',{cost:8,clear:true})]
-    };
-    if(r.month===10) return {
-      id:'boss/1',art:'audit',title:t('会计发来三个问号','Three messages from accounting'),
-      story:t('检查通知到了。几笔推广费缺少原始凭证，会计正在等你拍板。','An inspection is coming. Your accountant is missing receipts for campaign expenses.'),
-      options:[opt('停下手头的活，核对原件','Pause to reconcile originals',{energy:-1,clear:true}),
-        opt('委托会计整理并说明缺口','Have the accountant document the gaps',{cost:10,clear:true}),
-        opt('先把时间留给付费客户','Use the time for a paying client',{sale:18,expose:true})]
-    };
-    return null;
-  }
-
+  // Before company stories, four saved forks used month-based fees.
+  const {fork,repairs,pending,aftermath}=Company;
   const callbacks={
     1:[5,36,t('客户追问交付资格，临时请团队接手','A partner had to cover the on-site training'),t('前东家来函，补做代码溯源','Your old employer challenged the code history')],
     4:[9,52,t('品牌被抢注，买方压价','A trademark dispute cut the offer'),t('海报被退回，渠道要求返工','The distributor rejected unlabelled posters')],
@@ -101,10 +29,10 @@
     10:[12,42,t('凭证没对上，年底加急查账','Missing receipts forced a rush review')]
   };
   function callback(r) {
-    const bills=[];
+    const bills=Company.hits(r);
     r.journal.forEach((entry,i)=>{
       const trigger=callbacks[i+1];
-      if(entry.side?.expose && trigger && trigger[0]===r.month) {
+      if(entry.side?.expose && !entry.side.deadline && trigger && trigger[0]===r.month) {
         bills.push({month:i+1,cost:trigger[1],reason:trigger[r.role==='solo'&&trigger[3]?3:2]});
       }
     });
@@ -113,7 +41,7 @@
 
   function finance(r) {
     return {art:'commingle',title:t('客户想扫你的个人码','“Can I just scan your QR code?”'),
-      story:t('门店要续约。财务下月才能对公付款，店长说今天就能转到你的微信。你打算怎么收、怎么记？','A store renews. Corporate payment takes a month, but the manager can pay your personal wallet now. How will you record it?'),
+      story:t('上个月的争议总算结了。阿岚介绍的第二家店要签年单，财务下月才能付款，店长说今天就能转到你的微信。','After last month’s dispute, Lan refers another store. Corporate payment takes a month, but the manager can pay your personal wallet now.'),
       options:[
         opt('对公收款，委托独立核账','Company transfer with an independent review',{sale:90,wait:1,cost:12,proof:'funds'}),
         opt('对公收款，自己保管流水','Company transfer, keep statements',{sale:90,wait:1,energy:-1,risk:'funds',bank:true}),
@@ -121,13 +49,20 @@
   }
   function offer(r) {
     const own=!r.files.code, ok=r.files.code==='proof';
-    return {art:own?'icoStar':'ownershade',title:t('收购方来查源代码','A buyer checks your source code'),
+    const records=[3,4].filter(m=>r.journal[m-1].side?.title && !pending(r,m));
+    const extra=records.length*8;
+    const offer={art:own?'icoStar':'ownershade',title:t('收购方来查源代码','A buyer checks your source code'),
       story:own?t('三月你自己写了精简版。收购方看过提交记录，愿意买下早期版本，不影响你继续运营。','You built the smaller version yourself. The buyer wants the early edition. You retain the ongoing business.'):
         t('三月的外包团队也在出售同一模块。收购方只买权属能说清的旧版代码，付款记录能帮上忙吗？','Your March contractor is selling the same module. A buyer wants the old code only if you can show who owns it.'),
       options:[
-        opt(own?'出售自研旧版':'出示权属协议，成交',own?'Sell your original edition':'Show the assignment and close',{sale:own?85:125,energy:-2,locked:!own&&!ok,resolve:own?null:'code',closedSale:true}),
+        opt(own?'出售自研旧版':'出示权属协议，成交',own?'Sell your original edition':'Show the assignment and close',{sale:(own?85:125)+extra,energy:-2,locked:!own&&!ok,resolve:own?null:'code',closedSale:true}),
         opt('保留代码，只卖服务','Keep the code and sell support',{sale:46,rep:1,resolve:own?null:'code'}),
         opt('另做一套，年底收款','Build afresh for December payment',{sale:108,cost:40,wait:3,resolve:own?null:'code'})]};
+    if(extra && (own||ok)) {
+      const titles=records.map(m=>r.journal[m-1].side.title);
+      offer.context=t('许总翻到「'+titles.map(x=>x.zh).join('」「')+'」的处理记录，收购报价提高了 '+extra*1000+' 元。','Xu adds ¥'+extra*1000+' after reviewing your records for “'+titles.map(x=>x.en).join('” and “')+'”.');
+    }
+    return offer;
   }
 
   // The two original battle trees supply responses, gates, meters and outcomes.
@@ -136,11 +71,12 @@
     const staff=r.month===7;
     if(!r.role || !(staff?r.team:r.month===11 && r.files.funds)) return;
     const level=staff?1:0, key=staff?'staff':'funds';
-    const evidence=staff?['ev-offer-email','ev-payroll','ev-social-insurance']:[];
+    const evidence=staff?['ev-offer-email','ev-payroll']:[];
+    if(staff && (r.journal[1].side?.id!=='labor/2' || !pending(r,2))) evidence.push('ev-social-insurance');
     const late=staff && r.journal.some((e,i)=>i>1 && e.work.proof==='staff');
     if(staff && r.journal[1].work.refusal) evidence.push('ev-refusal-record');
     if(staff && r.files.staff==='proof') evidence.push('ev-signed-contract');
-    if(!staff && !r.journal[5].deal.personal) evidence.push('ev-separate-accounts');
+    if(!staff && !r.journal[5].deal.personal && !(r.journal[5].side?.id==='fx/3' && pending(r,6))) evidence.push('ev-separate-accounts');
     if(!staff && r.files.funds==='proof') evidence.push('ev-audit-fundflow');
     r.hearing={level,key,evidence,late,round:'round-1',...C.LEVELS[level].battle.start,moves:[]};
     r.phase='hearing';
@@ -214,9 +150,15 @@
       const id=e.side.id;
       list.push({id,monster:scene(id).rare||id.split('/')[0],caught:!!e.side.clear});
     }
+    if(e.work.restored) {
+      const id=e.work.restored;
+      list.push({id,monster:scene(id).rare||id.split('/')[0],caught:true});
+    }
+    if(e.deal.personal || e.deal.bank || e.deal.proof==='funds')
+      list.push({id:'solo-veil/1',monster:scene('solo-veil/1').rare||'solo-veil',caught:!e.deal.personal});
     if(e.court) {
       const level=C.LEVELS[e.court.level];
-      list.push({id:topics[e.court.key][0],monster:level.dexEntry.id,caught:e.court.outcome==='victory'});
+      list.push({id:e.court.level?'labor/0':'solo-boss/0',monster:level.dexEntry.id,caught:e.court.outcome==='victory'});
     }
     if(e.work.advice) {
       const id=e.work.advice, sc=scene(id);
@@ -247,10 +189,12 @@
     const add=(m,cost,title)=>moments.push({month:m,cost,title});
     r.journal.forEach((e,i)=>{
       if(e.deal.team) hired=true;
-      if(e.deal.risk || e.side?.expose) risks++;
-      if(e.deal.proof || e.side?.clear) safe++;
+      if(e.deal.risk) risks++;
+      if(e.side?.expose) risks++;
+      if(e.deal.proof) safe++;
+      if(e.side?.clear) safe++;
       if(e.deal.wait) credit++;
-      if(e.work.proof || e.work.refusal) repairs++;
+      if(e.work.proof || e.work.refusal || e.work.repair || (e.side?.clear && e.side.settles)) repairs++;
       if(e.work.collect) collect++;
       if(e.work.energy===-2 && e.work.sale) rush++;
       if(e.work.energy===3) rest++;
@@ -261,7 +205,10 @@
         const source=a.level?2:6;
         add(i+1,a.cost+a.personal,t(source+' 月「'+r.journal[source-1].deal.label.zh+'」影响了这次'+(a.level?'劳动仲裁':'财产混同庭审')+'。', 'Your month '+source+' decision “'+r.journal[source-1].deal.label.en+'” shaped the hearing.'));
       }
-      for(const hit of e.hits||[]) add(i+1,hit.cost,t(hit.month+' 月的决定让你付出代价。'+hit.reason.zh+'。','Month '+hit.month+' came back. '+hit.reason.en+'.'));
+      for(const hit of e.hits||[]) {
+        const action=r.journal[hit.month-1].side.label;
+        add(i+1,hit.cost,t(hit.month+' 月你选择「'+action.zh+'」。'+hit.reason.zh+'。','Month '+hit.month+' • '+action.en+'. '+hit.reason.en+'.'));
+      }
       if(e.deal.resolve==='receipt'&&e.deal.cost) add(i+1,e.deal.cost,t('一月的验收纠纷最终花了这笔钱。','The January delivery dispute came at a price.'));
     });
     const n=r.journal.length, last=r.journal[n-1], short=!!last.shortfall;
@@ -284,5 +231,5 @@
     const moment=moments.sort((a,b)=>b.cost-a.cost)[0];
     return {art,name,line,score,labels,values,moment,rush,rest,risks,repairs,wins,collect};
   }
-  return {roles,scene,request,call,fork,finance,offer,beginHearing,hearingCard,argue,callback,callbacks,finds,profile};
+  return {roles,scene,aftermath,fork,repairs,pending,finance,offer,beginHearing,hearingCard,argue,callback,callbacks,finds,profile};
 });

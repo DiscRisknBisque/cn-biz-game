@@ -18,29 +18,29 @@
   };
   const events = [
     () => event('msHan', t('首单十万，月底能到账吗？', 'Your first ¥100k deal'),
-      t('你刚开了家软件工作室。客户催着上线，说验收单可以过完年再签。你怎么谈？',
-        'Your new studio has a client. They want to launch now and sign off after the holidays. What terms do you offer?'),
+      t('店长阿岚把开业日期提前了。「预约系统先给我用，验收单过完年再签，行不行？」',
+        'Lan moved opening day up. “Can we use the booking system now and sign off after the holidays?”'),
       choice('先上线，验收回头再说', 'Ship now, paperwork later', {sale:100, wait:2, risk:'receipt', energy:-1}),
       choice('让利两万，签字现结', 'Discount for a signed, paid delivery', {sale:80, proof:'receipt', energy:-2}),
       choice('分批验收，隔月收款', 'Get milestones signed, collect next month', {sale:94, wait:1, proof:'receipt', energy:-3})),
     () => event('wei', t('第一位员工', 'Your first hire'),
-      t('小魏说今天就能来。多一个人，每次接急单能多赚两万，但从本月起每月多花一万二。',
-        'Wei can start today. A teammate adds ¥20k to every rush job but costs ¥12k a month starting now.'),
+      t('开业当天，阿岚一个人发了四十条售后消息。小魏说今天就能来帮忙。多一个人，每次接急单能多赚两万，但从本月起每月多花一万二。',
+        'Lan sent forty support messages on opening day. Wei can start today. A teammate adds ¥20k to every rush job but costs ¥12k a month starting now.'),
       choice('签好合同，一起开工', 'Sign before starting', {team:1, proof:'staff', energy:-2}),
       choice('先入职，合同以后再说', 'Start now, defer the contract', {team:1, risk:'staff', energy:1}),
       choice('继续单干，推掉部分客户', 'Stay solo and turn clients away', {rep:-1, energy:2})),
     () => event('dayjobshadow', t('朋友写的核心模块', 'A friend wrote the core module'),
-      t('朋友愿意帮你做一套预约系统。报价差了两万，区别在于源代码到底归谁。','Two quotes for a booking system. The extra ¥20k buys explicit ownership of the code.'),
+      t('阿岚把你介绍给连锁渠道的许总。他要加跨店预约功能，朋友给了两份外包报价，差的两万元买的是源码权属。','Lan introduces you to Xu. His chain needs cross-store booking. Your friend quotes an extra ¥20k to assign ownership of the new code.'),
       choice('付全款，签权属协议', 'Pay for a written assignment', {sale:75, cost:36, proof:'code', rep:1}),
       choice('只买交付，微信谈价', 'Pay for delivery via chat', {sale:75, cost:16, risk:'code'}),
       choice('砍掉功能，自己重写', 'Build a smaller version yourself', {sale:48, energy:-3})),
     () => event('icoStar', t('一夜爆单', 'Overnight success'),
-      t('有人把你的产品发上了热门。后台来了三百条私信，其中两百条问能不能免费。','A viral post brings 300 messages. Two hundred ask if it’s free.'),
+      t('许总发的跨店预约演示上了热门。后台来了三百条私信，其中两百条问能不能免费。','Xu’s viral demo brings 300 messages. Two hundred ask if it’s free.'),
       choice('办线上演示，卖年卡', 'Host a demo and sell annual plans', {sale:96, cost:14, energy:-3, rep:1}),
       choice('只接企业大单', 'Take the corporate offer', {sale:135, wait:2, cost:28, energy:-1}),
       choice('限量接单，留点口碑', 'Cap orders to protect service', {sale:45, rep:2, energy:1})),
-    r => dispute(r,'receipt', '一月的客户要求退款，说从未确认交付。对方开会时带了三个人，你带了什么？',
-      'January’s client denies accepting the work. They brought three people. What did you bring?', 58, 88),
+    r => dispute(r,'receipt', '阿岚发来语音。「总部换了采购，说一月那套系统没验收，要求退款。我把你拉进会议，你能找到当时的记录吗？」',
+      'Lan calls. “The new buyer at HQ is demanding a refund. Can you join the call with the January acceptance records?”', 58, 88),
     r => r.role ? F.finance(r) : event('cashbox', t('半年了，房租也长大了', 'The rent grew up, too'),
       t('房东说看好你的发展，决定分享你的成长。下半年办公室怎么安排？','Your landlord wants a share of your success. Where will you work for the rest of the year?'),
       choice('搬回家，省下场租', 'Move home and cut overhead', {cost:8, fixed:-8, rep:-1, energy:-2}),
@@ -49,7 +49,7 @@
     r => dispute(r,'staff', '小魏离职创业。仲裁通知来了，争议焦点是入职时有没有签合同。下月恢复单干。',
       'Wei is leaving to start a business. At arbitration the question is whether a contract was signed. Back to solo work next month.', 65, 100),
     () => event('crossborder', t('海外订单，国内作息', 'Across time zones'),
-      t('海外客户的「早上好」在凌晨两点响起。他想让你再做一个英文版。','A client says good morning at 2 a.m. They want an English edition.'),
+      t('凌晨两点，许总拉你进了海外客户群。第一条消息是「早上好」，第二条是「英文版什么时候能交？」','Xu adds you to an overseas client chat at 2 a.m. “Good morning! When can we have the English version?”'),
       choice('熬夜自己做，谈好现结', 'Work nights for immediate payment', {sale:128, energy:-3}),
       choice('请翻译，走客户结算周期', 'Hire a translator and accept terms', {sale:162, cost:32, wait:2, rep:1}),
       choice('只卖现有版本', 'License the current version', {sale:54, energy:2})),
@@ -124,7 +124,6 @@
   function current(r) {
     if (r.phase==='hearing') return F.hearingCard(r);
     if (r.phase==='verdict') return {options:[{label:t('确认结果','Accept result')}]};
-    if (r.phase==='call') return F.call(r);
     if (r.phase==='fork') return F.fork(r);
     if (r.phase === 'deal') return events[r.month-1](r);
     if (r.phase !== 'work') return null;
@@ -144,8 +143,7 @@
     if (r.role) {
       if (r.month===2 && r.files.staff==='risk')
         ops.push(choice('小魏暂时不签，发书面催签函并留存回复','Wei wants to wait. Document your request and her reply',{refusal:true,energy:-1}));
-      const q=F.request(r);
-      ops.push(choice('同行来电 · '+q.topic.zh,'Peer call · '+q.topic.en,{call:q,energy:-1}));
+      ops.push(...F.repairs(r));
     }
     ops.push(choice('加班接急单', 'Take a rush job', {sale:market(r)+r.rep*4+r.team*20, energy:-2}),
       choice('回访客户，积累口碑', 'Check in with customers', {rep:1, energy:1}),
@@ -177,15 +175,11 @@
       } else r.phase='deal';
       return true;
     }
-    if (c.call) {
-      r.call=c.call;
-      r.phase='call';
-      return true;
-    }
     if (r.phase==='deal') {
       r.entry=Object.assign(r.entry||{start:r.cash},{deal:c,title:card.title});
-    } else if (r.phase==='fork') r.entry.side={...c,id:card.id};
-    if (r.phase==='call') delete r.call;
+    } else if (r.phase==='fork') {
+      r.entry.side={...c,id:card.id,title:card.title};
+    } else if(c.repair) c.restored=r.journal[c.repair-1].side.id;
     if (c.sale && c.wait) {
       r.sales+=c.sale;
       r.invoices.push({month:r.month+c.wait, amount:c.sale});

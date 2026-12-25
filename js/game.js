@@ -88,6 +88,13 @@
       var base = freshState();
       Object.keys(base).forEach(function (k) { if (k in s) base[k] = s[k]; });
 
+      // An unanswered call never consumed the monthly action. Resume at that
+      // decision without rewriting earned rewards or completed reports.
+      for (const key of ['free','daily']) {
+        const active=base.studio[key];
+        if(active && active.phase==='call') { delete active.call; active.phase='work'; }
+      }
+
       /* Saves from before the second route kept a single run at the top level.
          Fold it into the foreign route rather than dropping someone's progress. */
       var migrated = false;
