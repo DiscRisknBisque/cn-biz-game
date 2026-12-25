@@ -146,8 +146,8 @@
       ].join('\n\n')
     },
     aboutBody: {
-      zh: '两条创业路线，一场庭审加试。「外国人来华创业」从签证一路走到数据合规；「一人公司」写给用 AI 做出产品、开始收钱、但还没注册任何主体的独立开发者。「法庭大闯关」不是第三种创业者，而是把前面学过的规则再放到庭审里考一遍：财产混同对应一人公司「防火墙」，书面劳动合同对应外国人「用人」。选对了收服法律精灵，选错了……年底见。进度彼此独立，图鉴共通。',
-      en: "Two founder routes, then a courtroom exam. The foreigner\u2019s route runs from the visa queue to data compliance. The one-person-company route is for solo builders who shipped something with AI, started taking money, and have not registered anything. Courtroom Challenge is not a third kind of founder. It puts two rules you already met back in a hearing: property commingling after The Firewall, and the written labor contract after Hiring. Answer well and you befriend the creature; answer badly and you will meet it again in December. Separate progress, one shared dex."
+      zh: '「我只是想赚点钱」中，你有 10 万元和一年时间经营软件工作室。每日挑战按本地日期更新，进度独立。经典模式有两条创业路线、两场庭审加试。「外国人来华创业」从签证一路走到数据合规；「一人公司」写给用 AI 做出产品、开始收钱、但还没注册任何主体的独立开发者。「法庭大闯关」不是第三种创业者，而是把前面学过的规则再放到庭审里考一遍：财产混同对应一人公司「防火墙」，书面劳动合同对应外国人「用人」。选对了收服法律精灵，选错了……年底见。进度彼此独立，图鉴共通。',
+      en: "Run a studio with ¥100k for a year. Daily challenges follow your local date and save separately. Classic mode has two routes and two courtroom exams. The foreigner\u2019s route runs from the visa queue to data compliance. The one-person-company route is for solo builders who shipped something with AI, started taking money, and have not registered anything. Courtroom Challenge is not a third kind of founder. It puts two rules you already met back in a hearing: property commingling after The Firewall, and the written labor contract after Hiring. Answer well and you befriend the creature; answer badly and you will meet it again in December. Separate progress, one shared dex."
     },
     chooseRoute:  { zh: '选择路线', en: 'CHOOSE A ROUTE' },
     routeHint:    { zh: '你选择哪一种创业模式？创始人', en: 'What type of business are you founding today, champion?' },

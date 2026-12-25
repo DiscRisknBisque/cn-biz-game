@@ -73,6 +73,7 @@
         id: 'creditor-lawyer',
         name: text('Ms. Han', '韩律师'),
         role: text('Supplier\'s lawyer', '供应商律师'),
+        sprite: 'msHan',
         line: text(
           'You run the business, you are the legal representative, and you are the only shareholder. There is no real line between this company and your own wallet. The company is only your shell. Pierce that relationship, and you are personally responsible.',
           '公司经营人是你，法人是你，公司股东也只有你一人。这家公司和你自己的钱包没有真实界限。你的公司只是你的皮套。所以穿透这层关系，你本人应当为此负责。'
@@ -82,6 +83,7 @@
         id: 'judge',
         name: text('Presiding Judge', '审判长'),
         role: text('Judge', '法官'),
+        sprite: 'judge',
         line: text(
           'The company has one shareholder. Can you show the court its property is independent from yours?',
           '这家公司只有一个股东。你能向法庭证明公司财产独立于你的个人财产吗？'
@@ -91,6 +93,7 @@
         id: 'your-accountant',
         name: text('Lao Chen', '老陈'),
         role: text('Your bookkeeper', '你的记账人员'),
+        sprite: 'laoChen',
         line: text(
           'Depends what we can pull together. What do you actually want me to hand over?',
           '要看我们能整理出什么。你到底想让我交哪些材料？'

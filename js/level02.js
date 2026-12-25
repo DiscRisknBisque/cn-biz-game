@@ -48,8 +48,8 @@
     icon: 'doublewage',
     risk: ['labor'],
     scenario: text(
-      'You hired Wei eight months ago on a handshake and an offer email. Her agreed monthly wage was RMB 12,000. You paid her in full and on time and covered her social insurance from day one, but you never signed a written labor contract. You meant to formalize it later. She resigned and filed at labor arbitration for double wages for every unsigned month.',
-      '八个月前，你用握手和一封录用邮件招了薇。约定月工资 1.2 万元。你每月足额按时发工资，从第一天就给她缴了社保，但一直没有签书面劳动合同，想着“以后再补手续”。她刚离职，并向劳动仲裁委申请未签合同期间的双倍工资。'
+      'You hired Wei eight months ago at an agreed monthly wage of RMB 12,000. She has resigned and is claiming double wages at labor arbitration, alleging there was no written labor contract. Before the hearing, look back at how you handled the paperwork: your choice determines which records you can produce.',
+      '八个月前，你招了薇，约定月工资 1.2 万元。她刚离职，向劳动仲裁委主张未签书面劳动合同期间的双倍工资。开庭前，先回想你当时如何处理用工手续：接下来的选择决定你能拿出什么记录，仲裁庭会根据双方材料判断她的主张。'
     ),
 
     dexEntry: {
@@ -75,15 +75,17 @@
         id: 'zhou',
         name: text('Mr. Zhou', '周先生'),
         role: text('Employee representative', '劳动者代理人'),
+        sprite: 'mrZhou',
         line: text(
-          'Eight months my client worked for you. Eight months, and not one signed labor contract. The law is quite specific about that.',
-          '我的委托人给你干了八个月。八个月，一份签过的劳动合同都没有。法律对此规定得很清楚。'
+          'My client alleges she worked for you for eight months without receiving a signed labor contract. Please produce your records.',
+          '我的委托人主张：她给你干了八个月，却没有拿到签过的劳动合同。请你拿出材料回应。'
         )
       },
       {
         id: 'arbitrator',
         name: text('Arbitrator', '仲裁员'),
         role: text('Labor arbitration panel', '劳动仲裁庭'),
+        sprite: 'arbitrator',
         line: text(
           'The Labor Contract Law requires a written contract within one month. Do you have one?',
           '《劳动合同法》要求自用工之日起一个月内订立书面合同。你有吗？'
@@ -93,6 +95,7 @@
         id: 'wei',
         name: text('Wei', '薇'),
         role: text('Former employee', '前员工'),
+        sprite: 'wei',
         line: text(
           'I was paid. That is not why I filed. I am asking for the legal penalty.',
           '工资我收到了。我申请的不是这个。我要的是法律规定的那份责任。'
@@ -168,7 +171,7 @@
 
     battle: {
       id: 'the-signature-you-never-collected',
-      title: text('Labor Arbitration: The Signature You Never Collected', '劳动仲裁：你从未收齐的那一签'),
+      title: text('Labor Arbitration: Signatures and Evidence', '劳动仲裁：签字与证据'),
       meters: {
         credibility: text('YOU · CREDIBILITY', '你 · 信誉'),
         poise: text('MR. ZHOU · POISE', '周先生 · 架势'),
@@ -183,8 +186,8 @@
       opening: {
         title: text('ROUND 0 — Mr. Zhou opens', '第 0 回合：周先生先攻'),
         line: text(
-          'Mr. Zhou, mild and unhurried: "Eight months my client worked for you. Eight months, and not one signed labor contract. The law is quite specific about that."\n\nThe Arbitrator looks down at the file. The room goes quiet.',
-          '周先生，不紧不慢：“我的委托人给你干了八个月。八个月，一份签过的劳动合同都没有。法律对此规定得很清楚。”\n\n仲裁员低头看卷宗。房间安静下来。'
+          'Mr. Zhou, mild and unhurried: "My client alleges she worked for you for eight months without receiving a signed labor contract. Please produce your records."\n\nThe Arbitrator looks down at the file. The room goes quiet.',
+          '周先生，不紧不慢：“我的委托人主张：她给你干了八个月，却没有拿到签过的劳动合同。请你拿出材料回应。”\n\n仲裁员低头看卷宗。房间安静下来。'
         ),
         effect: text('The Arbitrator\'s conviction bar slides toward Zhou.', '仲裁员心证条向周先生一侧滑动。'),
         next: 'round-1'

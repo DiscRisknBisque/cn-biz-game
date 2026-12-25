@@ -28,6 +28,7 @@
       bossDone: false,
       finished: false,
       openingSeen: false,
+      checkpoint: null,     // current chapter and applied answer, saved together
       stats: Object.assign({}, B.START)
     };
   }
@@ -46,6 +47,7 @@
       started: false,
       ackRisk: false,       // has the risk notice been read at least once
       campaign: null,       // null until a route is picked
+      studio: { mode:'free', briefed:false, free:null, daily:null, history:[] },
       runs: {},             // campaign id -> run
       levels: freshLevels(), // single-round levels: unlocks and outcomes
       dex: {},              // dex id -> 'seen' | 'caught'
@@ -59,7 +61,7 @@
 
   var state = freshState();
 
-  /* Transient per-screen data that should never be persisted. */
+  /* Runtime view; chapter progress is saved as a small, versioned checkpoint. */
   var view = {
     screen: 'title', chapter: null, sceneIdx: 0,
     picked: null, applied: null, runPoints: 0, settlement: null,
@@ -127,6 +129,71 @@
       if (migrated || Object.keys(base.endingCards).length !== cardN) save();
       return true;
     } catch (e) { return false; }
+  }
+
+  function chapterScreen(screen) {
+    return ['intro', 'scene', 'feedback', 'capture'].indexOf(screen) >= 0;
+  }
+
+  function checkpointScreen(cp) {
+    return cp && (cp.screen === 'achievement' ? cp.achievementBack : cp.screen);
+  }
+
+  function checkpointOf(r, camp) {
+    var cp = r && r.checkpoint;
+    if (!cp || cp.version !== 1) return null;
+    var ch = chapterById(camp, cp.chapterId);
+    if (!ch || !chapterScreen(checkpointScreen(cp))) return null;
+    if (!Number.isInteger(cp.sceneIdx) || cp.sceneIdx < 0 || cp.sceneIdx >= ch.scenes.length) return null;
+    if (checkpointScreen(cp) === 'feedback' && !ch.scenes[cp.sceneIdx].choices[cp.picked]) return null;
+    return cp;
+  }
+
+  function rememberChapter() {
+    var screen = view.screen === 'achievement' ? view.achievementBack : view.screen;
+    if (!chapterScreen(screen) || !view.chapter) return;
+    var cp = {
+      version: 1, chapterId: view.chapter.id, screen: view.screen,
+      sceneIdx: view.sceneIdx, picked: view.picked, applied: view.applied,
+      runPoints: view.runPoints, choiceOrders: view.choiceOrders,
+      settlement: view.settlement, shiny: view.shiny,
+      rareId: view.rare && view.rare.id, secretId: view.secret && view.secret.id,
+      achievementId: view.achievement && view.achievement.id,
+      achievementBack: view.achievementBack
+    };
+    // Copy so the previous checkpoint cannot mutate before the next commit.
+    run().checkpoint = JSON.parse(JSON.stringify(cp));
+  }
+
+  function resumeChapter() {
+    var cp = checkpointOf(run(), cur());
+    if (!cp) return false;
+    view.chapter = chapterById(cur(), cp.chapterId);
+    ['screen', 'sceneIdx', 'picked', 'applied', 'runPoints', 'choiceOrders',
+      'settlement', 'shiny', 'achievementBack'].forEach(function (key) { view[key] = cp[key]; });
+    view.rare = dexEntry(cp.rareId);
+    view.secret = dexEntry(cp.secretId);
+    view.achievement = ACHIEVEMENTS.filter(function (a) { return a.id === cp.achievementId; })[0];
+    if (view.screen === 'achievement' && !view.achievement) view.screen = cp.achievementBack;
+    view.resultCard = null;
+    render();
+    return true;
+  }
+
+  function answerOrder(sc) {
+    if (!view.choiceOrders) view.choiceOrders = {};
+    var order = view.choiceOrders[view.sceneIdx];
+    if (!order || order.length !== sc.choices.length ||
+        new Set(order).size !== sc.choices.length ||
+        order.some(function (n) { return !Number.isInteger(n) || n < 0 || n >= sc.choices.length; })) {
+      order = sc.choices.map(function (_, i) { return i; });
+      for (var i = order.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var swap = order[i]; order[i] = order[j]; order[j] = swap;
+      }
+      view.choiceOrders[view.sceneIdx] = order;
+    }
+    return order;
   }
 
   /* --------------------------------------------------------------- campaign */
@@ -197,6 +264,7 @@
 
   function h(tag, props, kids) {
     var el = document.createElement(tag);
+    if (tag === 'button') el.setAttribute('type', 'button');
     if (props) {
       Object.keys(props).forEach(function (k) {
         if (k === 'class') el.className = props[k];
@@ -440,7 +508,6 @@
       view.achievement = a;
       view.achievementBack = back || 'dex';
       view.screen = 'achievement';
-      save();
       Sound.play('caught');
       return true;
     }
@@ -504,20 +571,22 @@
 
   function topbar() {
     return h('div', { class: 'topbar' }, [
-      h('div', {
+      h('button', {
         class: 'chip', text: ui('langBtn'), title: 'Language',
+        'aria-label': lv('Switch to Chinese', '切换到英文'),
         onclick: function () {
           state.lang = state.lang === 'zh' ? 'en' : 'zh';
           Sound.play('blip'); save(); render();
         }
       }),
-      h('div', {
-        class: 'chip warn', text: '⚠', title: ui('riskBtn'),
-        onclick: function () { Sound.play('blip'); go('risk'); }
+      h('button', {
+        class: 'chip warn', text: '⚠', title: ui('riskBtn'), 'aria-label': ui('riskBtn'),
+        onclick: function () { go('risk'); }
       }),
       h('div', { class: 'spacer' }),
-      h('div', {
+      h('button', {
         class: 'chip', text: state.sound ? ui('soundOn') : ui('soundOff'),
+        'aria-pressed': state.sound, 'aria-label': lv('Sound', '声音'),
         onclick: function () {
           state.sound = !state.sound;
           Sound.setEnabled(state.sound);
@@ -562,36 +631,16 @@
      The box is sized to the finished text up front: without that, revealing the
      last line grows the paragraph and shoves the button under the tap that was
      meant for it, so the first tap gets swallowed. */
-  function typewriter(el, text) {
-    var i = 0;
-    el.textContent = text;
-    var full = el.getBoundingClientRect().height;
-    if (full) el.style.minHeight = full + 'px';
-    el.textContent = '';
-    el.classList.add('type');
-    var timer = setInterval(step, 18);
-    function step() {
-      if (i >= text.length) return finish();
-      el.textContent += text.charAt(i++);
-    }
-    function finish() {
-      clearInterval(timer);
-      el.textContent = text;
-      el.classList.add('done');
-      document.removeEventListener('pointerdown', finish);
-    }
-    document.addEventListener('pointerdown', finish);
-    return finish;
-  }
-
   /* ----------------------------------------------------------------- screens */
 
   /* The three founder avatars, as a row of tappable tiles. Shared by the login
      page (create your founder) and the change-avatar screen. */
   function heroPicker() {
     return h('div', { class: 'heroes' }, ['hero1', 'hero2', 'hero3'].map(function (id) {
-      return h('div', {
+      return h('button', {
         class: 'hero' + (state.hero === id ? ' sel' : ''),
+        'aria-label': lv('Founder avatar ', '创业者头像 ') + id.slice(-1),
+        'aria-pressed': state.hero === id,
         onclick: function () { state.hero = id; Sound.play('blip'); render(); }
       }, [sprite(id, 5)]);
     }));
@@ -606,8 +655,7 @@
       var name = (loginDraft || '').trim();
       if (!name) { Sound.play('bad'); toast(ui('loginEmpty')); return; }
       state.player = { name: name };
-      /* Founder chosen here, so a new player skips the old standalone picker
-         and goes straight to the routes once past the risk notice. */
+      /* Profiles are shared between classic and studio modes. */
       state.started = true;
       loginDraft = name;
       Sound.play('select');
@@ -638,70 +686,45 @@
       h('button', {
         class: 'btn primary center', onclick: submit
       }, [h('strong', { text: ui('loginBtn') })]),
-      h('p', { class: 'small center login-hint', text: ui('loginHint') })
+      h('p', { class: 'small center login-hint', text: ui('loginHint') }),
+      h('button', { class:'btn center', text:ui('back'), onclick:function () { go('title'); } })
     ];
+  }
+
+  function gate(next) {
+    if (state.ackRisk) { next(); return; }
+    view.afterNotice = next;
+    go('risk');
+  }
+
+  function studioUI() {
+    return global.StudioUI({ state:state, h:h, sprite:sprite, T:T, lv:lv, go:go, toast:toast });
   }
 
   function screenTitle() {
     var r = state.campaign ? runOf(state.campaign) : null;
-    var canContinue = state.started && r && !r.finished;
-
-    function newGame() {
-      Sound.play('select');
-      /* The founder is created on the login page, so starting a game goes
-         straight to route select — the old hero-picker detour is gone, and
-         routing back into it here is what used to trap the player in a loop. */
-      state.started = true;
-      save();
-      /* Nobody starts without having seen the risk notice at least once. */
-      if (!state.ackRisk) { go('risk'); return; }
-      go('routes');
-    }
-
-    return [
-      h('div', { class: 'logo', 'data-lang': state.lang }, [
-        h('span', { class: 'l1', text: T(C.UI.title) }),
-        h('span', { class: 'l2', text: T(C.UI.title2) }),
-        h('span', { class: 'tag', text: ui('tagline') })
-      ]),
-      h('div', { class: 'stage-wrap' }, [
-        h('div', { class: 'stage' }, [sprite(state.hero, 7)]),
-        h('div', { class: 'ground' })
-      ]),
-      state.player && state.player.name
-        ? h('div', { class: 'welcome center small',
-            text: (Object.keys(state.runs || {}).length ? ui('welcome') : ui('welcomeNew'))
-              + (state.lang === 'zh' ? '，' : ', ') + state.player.name })
-        : null,
-      canContinue
-        ? h('button', {
-            class: 'btn primary center',
-            onclick: function () { Sound.play('select'); go('map'); }
-          }, [h('strong', { text: ui('continueGame') })])
-        : h('button', {
-            class: 'btn primary center', onclick: newGame
-          }, [h('strong', { text: ui('start') })]),
-      canContinue
-        ? h('button', { class: 'btn center', onclick: function () { Sound.play('blip'); go('routes'); } },
-            [h('strong', { text: ui('switchRoute') })])
-        : null,
-      h('button', {
-        class: 'btn center', onclick: function () { Sound.play('blip'); go('dex'); }
-      }, [h('strong', { text: ui('dex') })]),
-      h('button', {
-        class: 'btn center', onclick: function () { Sound.play('blip'); go('about'); }
-      }, [h('strong', { text: ui('about') })])
-    ];
+    var resume = state.started && r && (!r.finished || checkpointOf(r, cur()));
+    var quiz = h('button', {
+      class:'btn center', onclick:function () {
+        state.started = true;
+        gate(function () {
+          if (!resume) go('routes');
+          else if (!resumeChapter()) go('map');
+        });
+      }
+    }, [h('strong', {text:resume ? ui('continueGame') : lv('Play quiz', '法律闯关')})]);
+    return studioUI().title(quiz, resume);
   }
 
   /* Shown once before the first game, and reachable any time from the topbar
      or the about screen. Deliberately a full screen rather than a modal: it is
      meant to be read, not dismissed. */
   function screenRisk() {
-    var first = !state.ackRisk;
+    var first = !!view.afterNotice;
     return [
       h('div', { class: 'panel double bad' }, [
         h('div', { class: 'label', style: 'background:var(--red)', text: '⚠ ' + ui('riskBtn') }),
+        h('p', { class:'small', style:'margin-bottom:12px', text:lv('Studio mode uses fictional deals and simplified accounts. The outcomes are not legal or financial advice.', '创业挑战中的交易和纠纷均为虚构，收支按游戏规则简化，结果不构成法律或财务建议。') }),
         h('div', { class: 'h-title', style: 'margin-bottom:8px', text: ui('riskTitle') }),
         h('p', { class: 'prose', style: 'white-space:pre-line', text: ui('riskBody') })
       ]),
@@ -726,9 +749,10 @@
           state.ackRisk = true;
           Sound.play('select');
           save();
-          /* First read leads into the game (route select); a re-read from the
-             topbar just goes back. Never into the hero picker — see newGame. */
-          go(first ? 'routes' : 'title');
+          var next = view.afterNotice;
+          view.afterNotice = null;
+          if (next) next();
+          else go(view.riskBack || 'title');
         }
       }, [h('strong', { text: first ? ui('riskAck') : ui('back') })])
     ];
@@ -750,7 +774,7 @@
         ])
       ]),
       h('button', {
-        class: 'btn center', onclick: function () { Sound.play('blip'); go('risk'); }
+        class: 'btn center', onclick: function () { go('risk'); }
       }, [h('strong', { text: '⚠ ' + ui('riskBtn') })]),
       h('button', {
         class: 'btn center', onclick: function () { Sound.play('blip'); go('hero'); }
@@ -812,7 +836,7 @@
                 : r.finished ? ui('routeCleared')
                 : done + '/' + total;
 
-      return h('div', {
+      return h('button', {
         class: 'route' + (state.campaign === camp.id ? ' sel' : ''),
         onclick: function () {
           state.campaign = camp.id;
@@ -848,7 +872,7 @@
                 : open ? done + '/' + levels.length
                 : lv('EXAM', '加试');
 
-      packCard = h('div', {
+      packCard = h('button', {
         class: 'route' + (done === levels.length ? ' sel' : ''),
         onclick: function () {
           Sound.play('select');
@@ -890,8 +914,9 @@
     var nodes = levels.map(function (level) {
       var locked = !isLevelUnlocked(level);
       var cleared = !locked && state.levels && state.levels.cleared && state.levels.cleared[level.id];
-      return h('div', {
+      return h('button', {
         class: 'node' + (locked ? ' locked' : '') + (cleared ? ' done' : ''),
+        disabled: locked ? true : null,
         onclick: function () {
           if (locked) { Sound.play('bad'); toast(levelLockHint(level)); return; }
           Sound.play('select');
@@ -927,8 +952,9 @@
     var nodes = camp.chapters.map(function (ch, i) {
       var locked = i > r.unlocked;
       var done = ch.id in r.cleared;
-      return h('div', {
+      return h('button', {
         class: 'node' + (locked ? ' locked' : '') + (done ? ' done' : ''),
+        disabled: locked ? true : null,
         onclick: function () {
           if (locked) { Sound.play('bad'); return; }
           Sound.play('select');
@@ -945,8 +971,9 @@
     });
 
     var bossLocked = r.unlocked < camp.chapters.length;
-    nodes.push(h('div', {
+    nodes.push(h('button', {
       class: 'node' + (bossLocked ? ' locked' : '') + (r.bossDone ? ' done' : ''),
+      disabled: bossLocked ? true : null,
       onclick: function () {
         if (bossLocked) { Sound.play('bad'); return; }
         Sound.play('select');
@@ -1125,7 +1152,7 @@
   function screenIntro() {
     var ch = view.chapter;
     var line = h('p', { class: 'prose' });
-    setTimeout(function () { typewriter(line, T(ch.intro)); }, 60);
+    line.textContent = T(ch.intro);
     playOnce('intro:' + ch.id, 'appear');
 
     return [
@@ -1238,6 +1265,11 @@
     var outcome = option.outcome || null;
     if (st.credibility <= 0) outcome = 'defeat';
     if (st.poise <= 0) outcome = 'victory';
+    var round = battleRound(view.level, st.roundId);
+    var noAlternative = option.next === st.roundId && round.options.every(function (other) {
+      return !hasBattleEvidence(other) || (other.tone === 'bad' && other.next === st.roundId);
+    });
+    if (!outcome && noAlternative) outcome = 'defeat';
 
     view.battleFeedback = {
       option: option,
@@ -1358,12 +1390,15 @@
         h('div', { class: 'h-title', text: lv('Meet the characters', '认识人物') })
       ])
     ].concat(level.characters.map(function (c) {
-      return h('div', { class: 'panel double' }, [
-        h('div', { class: 'scoreline' }, [
-          h('span', { class: 'stat-num', text: L(c.name) }),
-          h('span', { text: L(c.role) })
-        ]),
-        c.line ? h('p', { class: 'prose', style: 'margin-top:8px', text: '"' + L(c.line) + '"' }) : null
+      return h('div', { class: 'panel double cast' }, [
+        c.sprite ? h('div', { class: 'cast-art' }, [sprite(c.sprite, 2)]) : null,
+        h('div', { class: 'cast-txt' }, [
+          h('div', { class: 'scoreline' }, [
+            h('span', { class: 'stat-num', text: L(c.name) }),
+            h('span', { text: L(c.role) })
+          ]),
+          c.line ? h('p', { class: 'prose', style: 'margin-top:8px', text: '"' + L(c.line) + '"' }) : null
+        ])
       ]);
     }), [
       h('button', {
@@ -1489,7 +1524,7 @@
       h('span', { text: L(option.text) }),
       locked ? h('span', {
         class: 'sub',
-        text: lv('LOCKED - ', '未解锁：') + L(option.lockedHint || { en: 'Missing evidence.', zh: '缺少证据。' })
+        text: lv('LOCKED - ', '未解锁：') + L(option.lockedHint || { en: 'Missing evidence.', zh: '缺少证据。' }).replace(/^(Locked[.：:]?\s*|未解锁[。：:]?\s*)/i, '')
       }) : null
     ]);
   }
@@ -1687,10 +1722,11 @@
       h('div', { class: 'ground' })
     ]);
 
-    var buttons = sc.choices.map(function (c, i) {
+    var buttons = answerOrder(sc).map(function (originalIndex, i) {
+      var c = sc.choices[originalIndex];
       return h('button', {
         class: 'btn choice',
-        onclick: function () { pick(i); }
+        onclick: function () { pick(originalIndex); }
       }, [
         h('span', { class: 'idx', text: String(i + 1) }),
         h('span', { text: T(c.text) })
@@ -1701,6 +1737,7 @@
   }
 
   function pick(i) {
+    if (view.screen !== 'scene') return;
     var ch = view.chapter;
     var sc = ch.scenes[view.sceneIdx];
     var choice = sc.choices[i];
@@ -1729,7 +1766,6 @@
     }
 
     Sound.play(view.rare ? 'caught' : choice.score === 2 ? 'coin' : choice.score === 1 ? 'blip' : 'wrong');
-    save();
     view.screen = 'feedback';
     maybeAchievement('feedback');
     render();
@@ -1780,7 +1816,8 @@
         h('p', { class: 'prose', style: 'font-weight:700;margin-top:8px', text: T(choice.verdict) }),
         deltas.length ? h('div', { style: 'margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 10px' }, deltas) : null
       ]),
-      h('div', { class: 'panel double' }, [
+      h('details', { class: 'panel double feedback-details' }, [
+        h('summary', { text: lv('Explanation and legal basis', '展开法律小贴士与依据') }),
         h('div', { class: 'label tip', text: ui('tipTitle') }),
         h('p', { class: 'prose', text: T(sc.tip) }),
         h('div', { class: 'hr' }),
@@ -1789,9 +1826,9 @@
       ]),
       riskPanel(sc),
       h('button', {
-        class: 'btn primary center', onclick: function () {
+        class: 'btn primary center feedback-next', onclick: function () {
           Sound.play('select');
-          if (!last) { view.sceneIdx++; view.screen = 'scene'; render(); }
+          if (!last) { view.sceneIdx++; view.picked = null; view.applied = null; go('scene'); }
           else if (ch === cur().boss) { finishBoss(); }
           else { finishChapter(); }
         }
@@ -1886,7 +1923,7 @@
     function cell(e) {
       var st = state.dex[e.id];
       var isShiny = !!state.shiny[e.id];
-      return h('div', {
+      return h('button', {
         class: 'dexcell' + (st === 'caught' ? ' caught' : st ? '' : ' unseen') + (isShiny ? ' shinycell' : ''),
         onclick: function () {
           /* Only the secret explains itself; the rest stay silent silhouettes,
@@ -1936,8 +1973,9 @@
     requestAnimationFrame(function () { fill.style.width = pct + '%'; });
 
     function tab(key, label) {
-      return h('div', {
+      return h('button', {
         class: 'chip' + (filter === key ? ' on' : ''),
+        'aria-pressed': filter === key,
         text: label,
         onclick: function () { view.dexFilter = key; Sound.play('blip'); render(); }
       });
@@ -1993,7 +2031,7 @@
       ])];
     }
     return [header].concat(cards.map(function (card) {
-      return h('div', {
+      return h('button', {
         class: 'panel double tint',
         style: 'cursor:pointer',
         onclick: function () {
@@ -2029,8 +2067,9 @@
       ])
     ].concat(ACHIEVEMENTS.map(function (a) {
       var done = achievementDone(a);
-      return h('div', {
+      return h('button', {
         class: 'panel double' + (done ? ' tint' : ''),
+        disabled: !done ? true : null,
         style: done ? 'cursor:pointer' : '',
         onclick: done
           ? function () { Sound.play('blip'); view.achievement = a; view.achievementBack = 'dex'; view.screen = 'achievement'; render(); }
@@ -2180,7 +2219,7 @@
         ])
       ]),
       h('button', {
-        class: 'btn center', onclick: function () { Sound.play('blip'); go('risk'); }
+        class: 'btn center', onclick: function () { go('risk'); }
       }, [h('strong', { text: '⚠ ' + ui('riskBtn') })]),
       h('button', {
         class: 'btn primary center', onclick: function () { copyResult(score, ending, camp, r); }
@@ -2254,6 +2293,15 @@
   /* ------------------------------------------------------------- transitions */
 
   function startChapter(ch) {
+    var pending = checkpointOf(run(), cur());
+    if (pending && checkpointScreen(pending) !== 'capture') {
+      if (pending.chapterId !== ch.id) toast(lv('Resuming your unfinished chapter first.', '先继续未完成的章节，已保存你的答题进度。'));
+      if (resumeChapter()) return;
+    }
+    view.choiceOrders = {};
+    view.applied = null;
+    view.rare = null;
+    view.settlement = null;
     view.chapter = ch;
     view.sceneIdx = 0;
     view.picked = null;
@@ -2298,22 +2346,16 @@
     view.settlement = B.settle(r.stats, view.runPoints, max);
     view.secret = checkSecret(camp.id);
 
-    save();
     view.screen = 'capture';
     maybeAchievement('capture');
     render();
   }
 
   function startBoss() {
-    var r = run();
-    r.bossHp = 100;
-    save();
-    view.chapter = cur().boss;
-    view.sceneIdx = 0;
-    view.picked = null;
-    view.runPoints = 0;
-    view.screen = 'intro';
-    render();
+    var pending = checkpointOf(run(), cur());
+    if (pending && checkpointScreen(pending) !== 'capture' && resumeChapter()) return;
+    run().bossHp = 100;
+    startChapter(cur().boss);
   }
 
   function finishBoss() {
@@ -2338,6 +2380,7 @@
     B.settle(r.stats, view.runPoints, max);
     checkSecret(camp.id);
 
+    r.checkpoint = null;
     r.bossDone = true;
     r.finished = true;
     recordEndingCard();
@@ -2347,6 +2390,8 @@
   }
 
   function go(screen) {
+    if (screen === 'risk' && view.screen !== 'risk') view.riskBack = view.screen;
+    if (screen === 'map' && checkpointScreen(run().checkpoint) === 'capture') run().checkpoint = null;
     view.screen = screen;
     window.scrollTo(0, 0);
     render();
@@ -2357,6 +2402,10 @@
   var RENDERERS = {
     login: screenLogin,
     title: screenTitle,
+    briefing: function () { return studioUI().briefing(); },
+    studio: function () { return studioUI().studio(); },
+    records: function () { return studioUI().records(); },
+    review: function () { return studioUI().review(); },
     about: screenAbout,
     hero: screenHero,
     routes: screenRoutes,
@@ -2385,6 +2434,7 @@
 
   function render() {
     updateMusic();
+    document.documentElement.setAttribute('lang', state.lang === 'zh' ? 'zh-CN' : 'en');
 
     var app = document.getElementById('app');
     app.innerHTML = '';
@@ -2402,13 +2452,15 @@
     var parts = (RENDERERS[view.screen] || screenTitle)();
     parts.forEach(function (p) { if (p) root.appendChild(p); });
     app.appendChild(root);
+    rememberChapter();
+    save();
   }
 
   /* Number keys pick answers; useful on desktop, harmless on phones. */
   document.addEventListener('keydown', function (e) {
-    if (view.screen !== 'scene' && view.screen !== 'levelSetup' && view.screen !== 'levelDecision' && view.screen !== 'levelBattle') return;
+    if (view.screen !== 'studio' && view.screen !== 'scene' && view.screen !== 'levelSetup' && view.screen !== 'levelDecision' && view.screen !== 'levelBattle') return;
     var n = parseInt(e.key, 10);
-    if (n >= 1 && n <= 3) {
+    if (!e.repeat && n >= 1 && n <= 9) {
       var btns = document.querySelectorAll('.btn.choice');
       if (btns[n - 1]) btns[n - 1].click();
     }
@@ -2419,12 +2471,7 @@
   function init() {
     load();
     Sound.setEnabled(state.sound);
-    /* Gate the login page to genuinely fresh saves only. A player who has
-       already begun — including anyone whose save predates the login page —
-       keeps their progress and lands straight on the title with CONTINUE,
-       rather than being bounced through a login they never signed up for. */
-    var loggedIn = state.player && state.player.name;
-    if (!loggedIn && !state.started) view.screen = 'login';
+    // The founder profile is optional. Both modes are available immediately.
     render();
   }
 
